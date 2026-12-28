@@ -35,6 +35,9 @@ class Mapa(unittest.TestCase):
 
     def test_resolver_por_linguagem(self):
         for usuario, fonte, origem in [
+            ("src/modulo/uso.py", "from . import *", "src/modulo/__init__.py"),
+            ("lib/uso.mts", 'import "./modelo.mjs"', "lib/modelo.mts"),
+            ("lib/uso.cts", 'import "./modelo.cjs"', "lib/modelo.cts"),
             ("src/pacote/tela.py", "from . import regra", "src/pacote/regra.py"),
             ("botao.py", "from pacote.util import total", "src/pacote/util.py"),
             ("src/modulo/index.ts", "export * from '../dados'", "src/dados/index.tsx"),

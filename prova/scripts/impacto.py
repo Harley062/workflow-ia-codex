@@ -82,6 +82,8 @@ def modulos(texto, pasta):
             modulo = (no.module or "").replace(".", "/")
             if modulo:
                 yield (raiz, modulo)
+            elif no.level:
+                yield (raiz, "__init__")
             for alias in no.names:
                 if alias.name != "*":
                     yield (raiz, posixpath.join(modulo, alias.name))
@@ -127,6 +129,13 @@ def referencias(nome, texto, arquivos, unicos=None, estimadas=None):
         if alvo in arquivos:
             yield alvo
         elif ext in WEB:
+            equivalentes = {".mjs": ".mts", ".cjs": ".cts"}
+            extensao = posixpath.splitext(alvo)[1]
+            if extensao in equivalentes:
+                candidato = alvo[: -len(extensao)] + equivalentes[extensao]
+                if candidato in arquivos:
+                    yield candidato
+                continue
             base = alvo[:-3] if alvo.endswith(".js") else alvo
             for prefixo in (base, base + "/index"):
                 for sufixo in WEB:
