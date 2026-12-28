@@ -6,6 +6,12 @@ Prova é uma skill para o Codex e uma ferramenta de terminal que ajuda a respond
 
 [Experimentar](#experimente-sem-instalar) · [Instalar](#instale-no-codex) · [Guia dos comandos](prova/references/operacao.md) · [Contribuir](CONTRIBUTING.md)
 
+## Painel de entregas · 2.0.0
+
+> $prova Continua de onde parei. O que já está pronto e o que falta para entregar?
+
+O Prova confere as frentes locais, recupera a decisão vigente e sugere o próximo passo. Quando há mais de uma entrega, você pode escolher qual retomar. Peça o mapa de impacto antes de editar ou um rascunho de PR para revisar os testes. Se houver uma meta, compare a mesma amostra antes e depois. [Como usar o painel](prova/references/operacao.md).
+
 ## Planejamento de frentes · 1.5.0
 
 > $prova Planeje a exportação em duas frentes. O que posso fazer ao mesmo tempo e que decisão falta?

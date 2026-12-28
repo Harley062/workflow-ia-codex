@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aprendizado  # noqa: E402
 import entregas  # noqa: E402
+import gestao  # noqa: E402
 import impacto  # noqa: E402
 import vulnerabilidades as osv  # noqa: E402
 from comandos import conferir_comando  # noqa: E402
@@ -24,7 +25,7 @@ from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.7.0"
+VERSION = "2.0.0"
 
 
 def opcoes_osv(cmd):
@@ -72,6 +73,7 @@ def parser():
     entregas.comandos(choices, identificador, texto)
     aprendizado.comandos(choices, identificador, texto)
     impacto.comandos(choices, identificador)
+    gestao.comandos(choices, identificador, texto)
     choices.add_parser("listar", help="ver tarefas da branch atual")
     choices.add_parser("metricas", help="ver execuções e falhas desta branch")
     m = choices.add_parser("decisoes", help="consultar decisões técnicas deste repositório")
@@ -174,6 +176,8 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "painel" in obj or "medicoes" in obj:
+        gestao.exibir(obj)
     elif "mapa" in obj:
         impacto.exibir(obj)
     elif "praticas" in obj or "aprendizado" in obj:
@@ -309,6 +313,12 @@ def main():
     with closing(diario(p, a.estado.expanduser())) as db:
         if op == "impacto":
             show(impacto.mapear(p, impacto.alvos(p, db, a), a.locais, a.mapa))
+            return 0
+        if op == "painel":
+            show(gestao.painel(db, p, a))
+            return 0
+        if op == "resultado":
+            show(gestao.salvar(db, p, a))
             return 0
         if op == "praticas":
             show(dict(praticas=aprendizado.catalogo(db, a.tema, a.pendentes)))

@@ -23,6 +23,7 @@ FILES = (
     "scripts/planejamento.py",
     "scripts/aprendizado.py",
     "scripts/impacto.py",
+    "scripts/gestao.py",
     "scripts/comandos.py",
     "scripts/base_osv.py",
     "scripts/inventario.py",

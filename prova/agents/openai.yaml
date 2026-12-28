@@ -1,4 +1,4 @@
 interface:
   display_name: "Prova · Workflow IA"
-  short_description: "Retome entregas e confira os testes de cada revisão"
-  default_prompt: "Use $prova para retomar a entrega, conferir as evidências de cada frente e indicar o próximo passo."
+  short_description: "Acompanhe decisões, testes e o resultado da entrega"
+  default_prompt: "Use $prova para retomar a entrega e mostrar no painel o que passou, o que falta e o próximo passo."

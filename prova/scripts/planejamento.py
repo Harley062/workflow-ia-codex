@@ -115,6 +115,22 @@ def duvida(objetivo):
     return None
 
 
+def aguarda_validacao(motivo):
+    return motivo in {
+        "revisao pendente",
+        "uso pendente",
+        "revisao de outra revisão",
+        "uso de outra revisão",
+    }
+
+
+def aguarda_retorno(frente):
+    if frente.get("aceite") == "recusado" or frente.get("situacao") == "indisponível":
+        return True
+    faltam = frente.get("pendencias", [])
+    return bool(faltam) and all(aguarda_validacao(x) for x in faltam)
+
+
 def analisar(e, frentes, locais=False):
     plano = e["plano"]
     status = {f["nome"]: f for f in frentes}
@@ -178,7 +194,13 @@ def analisar(e, frentes, locais=False):
     for nome, dados in plano.items():
         espera = sorted(grafo[nome] - resolvidas)
         concluida = nome in resolvidas
-        bloqueada = bool(e["arquivada"] or e["pergunta"] or disputas[nome] or espera)
+        bloqueada = bool(
+            e["arquivada"]
+            or e["pergunta"]
+            or disputas[nome]
+            or espera
+            or aguarda_retorno(status.get(nome, {}))
+        )
         if not bloqueada and not concluida:
             prontas.append(nome)
         if nome not in status:

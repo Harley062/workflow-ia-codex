@@ -1,11 +1,17 @@
 ---
 name: prova
-description: Aplicar o Workflow IA Prova a uma mudança de software quando a pessoa pedir uma trilha de evidências por critério, um teste de mutação isolado ou a retomada de tarefas e entregas entre sessões, branches e worktrees com Prova. Use em repositórios Git. Dispense para perguntas gerais sem alteração ou revisões que não usam esse fluxo.
+description: Aplicar o Workflow IA Prova em repositórios Git para planejar mudanças, mapear impacto, verificar critérios e testes de mutação, registrar práticas aprovadas e retomar entregas entre sessões, branches e worktrees. Usar o painel para recuperar decisões, evidências, metas e próximos passos. Seguir o escopo do perfil ou o pedido explícito. Dispensar para perguntas gerais alheias ao workflow.
 ---
 
 # Prova
 
 Leia as instruções do projeto. Use o caminho absoluto de `scripts/fluxo.py` desta skill com `python -I -B`, na pasta do repositório. Consulte [operação](references/operacao.md) para sintaxe e limites.
+
+## Condução da entrega
+
+- Interprete “continua de onde parei” pelo objetivo informado e pelo diário local. Consulte `painel`, depois `retomar ID` para a entrega escolhida. Confirme a revisão e a pasta antes de continuar. Não exija que a pessoa repita decisões vigentes. Se uma tarefa isolada precisar passar para outra sessão, vincule-a à entrega correspondente, criando uma quando fizer sentido, e deixe a próxima ação em `nota`.
+- Quando houver meta mensurável, registre a base observada com `resultado ID --antes`. Depois da verificação, compare a mesma amostra e ambiente com `resultado ID --depois`. Use os parâmetros do guia. Não invente números e separe exemplos, testes locais e resultados de uso.
+- Ao concluir uma etapa, responda em linguagem simples com o que já funciona, o que falta, o que depende de decisão e a próxima ação. Use `painel ID --rascunho` para preparar o resumo de revisão, confira os dados e mantenha o envio separado. Arquivar uma entrega não equivale a obter aceite, publicar ou implantar.
 
 ## Planejamento de frentes
 

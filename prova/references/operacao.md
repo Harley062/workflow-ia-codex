@@ -12,6 +12,41 @@ python -I -B $fluxo listar
 
 Opções globais antes do comando. Use `--projeto PASTA` para outra raiz, `--json` para saída estruturada, `--estado PASTA` para um diário isolado fora do Git. O diagnóstico é local e não grava no repositório.
 
+## Painel e resultado da entrega
+
+Use `painel` em uma conversa nova. Com mais de uma entrega ativa, escolha o ID ou solicite `painel --todas`. Esta segunda opção consulta as revisões locais de cada entrega. O resumo aponta o que já passou, a decisão necessária, as validações humanas, as partes disponíveis e o próximo passo. Para conferir as provas e os motivos, use `retomar ID`.
+
+O plano e o painel deixam em espera as frentes que só dependem de revisão ou validação de uso, têm aceite recusado ou perderam acesso à pasta de trabalho. Um pedido de ajustes volta a exigir trabalho. O rascunho identifica a revisão Git e a cópia local conferida. Se houver alterações locais, confirme o que entrou no commit antes de compartilhar a evidência.
+
+```powershell
+python -I -B $fluxo painel busca
+python -I -B $fluxo --json painel busca
+python -I -B $fluxo painel busca --rascunho
+```
+
+O rascunho é um texto local. O resumo pode conter texto de objetivos, decisões e critérios. Revise a confidencialidade, a precisão e o destino antes de compartilhar. Ele não envia mensagens nem cria revisões remotas.
+
+### Medir o efeito
+
+Registre a meta, a amostra, a fonte e o valor observado antes da mudança. Defina a regra de comparação com `menor` para valores até a meta ou `maior` para valores a partir da meta. Os exemplos abaixo são fictícios e pressupõem uma entrega ativa chamada `busca`.
+
+```powershell
+python -I -B $fluxo resultado busca --indicador "Tempo até a lista aparecer" --unidade ms --meta 1000 --direcao menor --amostra lote-a --ambiente sintetico --antes 1450 --fonte "Ensaio inicial"
+```
+
+Após medir a mesma operação sobre a revisão verificada, preencha `$serie` com o número retornado pela base. Indique a mesma amostra, unidade e ambiente. A unidade e a meta já estão fixadas na série.
+
+```powershell
+python -I -B $fluxo resultado busca --serie $serie --amostra lote-a --ambiente sintetico --depois 980 --fonte "Ensaio final"
+python -I -B $fluxo resultado busca --historico
+python -I -B $fluxo painel busca
+```
+
+- Os valores admitem vírgula ou ponto decimal, até 12 dígitos inteiros e 8 casas. O cálculo decimal usa o valor final menos o inicial. A meta e a diferença são informações distintas.
+- O ambiente identifica a origem declarada do número. As opções são `sintetico`, `local`, `homologacao` e `producao`. O comando não executa o ensaio, acessa servidores ou comprova a qualidade da medição. Só registre valores efetivamente obtidos no escopo autorizado, sem dados pessoais, caminhos privados ou segredos.
+- A série considera a última base registrada. Uma nova decisão exige outra base. O valor final só pode ser registrado após a verificação técnica. Se as revisões ou a composição da entrega mudarem, o painel deixa de usar o resultado antigo como atual. O histórico permanece disponível.
+- A meta não substitui aprovação ou revisão. É possível demonstrar um resultado técnico sem ter uma medição de efeito. Se não houver dados comparáveis, explicite essa limitação.
+
 ## Planejar antes de editar
 
 Crie uma entrega com `entrega exportar --objetivo "Exportar pedidos"`. `plano exportar` sugere uma pergunta quando reconhecer um pedido genérico de exportação, melhoria ou desempenho. A sugestão é uma heurística. Verifique o contexto e registre apenas uma questão que de fato muda o resultado. `entrega ID --decisao` guarda a decisão confirmada e encerra a pergunta pendente.
