@@ -53,6 +53,7 @@ class Entrada:
     formato: str
     dados: bytes = field(repr=False)
     esperados: set = field(default_factory=set, repr=False)
+    declarados: set = field(default_factory=set, repr=False)
 
 
 def formato(nome):
@@ -89,78 +90,119 @@ def fixados(texto):
     return "".join(linhas).encode(), pares, pendentes
 
 
+def _indice_completo(proj, candidatos):
+    # O diff --cached só mostra diferenças para HEAD. O índice inteiro pode
+    # continuar em uma versão anterior quando só a cópia de trabalho mudou.
+    index = {}
+    for item in git(proj.root, "ls-files", "--stage", "-z").split(b"\0"):
+        if not item:
+            continue
+        meta, arquivo = item.split(b"\t", 1)
+        nome = os.fsdecode(arquivo)
+        if nome in candidatos:
+            mode, oid, stage = meta.split()
+            if stage != b"0" or nome in index:
+                raise ValueError
+            index[nome] = (mode, oid)
+    return index
+
+
+def _ecossistema(caminho):
+    arquivo = caminho.name.lower()
+    if arquivo.endswith((".csproj", ".fsproj", ".vbproj")):
+        return "NuGet"
+    return MANIFESTOS.get(arquivo)
+
+
+def _compativeis(caminho, disponiveis):
+    eco = _ecossistema(caminho)
+    pais = caminho.parents if eco in {"npm", "crates.io", "PyPI", "Pub"} else [caminho.parent]
+    for pasta in pais:
+        candidatos = disponiveis.get((pasta, eco), set())
+        if eco == "PyPI":
+            # Um arquivo de testes, restrições ou desenvolvimento não comprova
+            # o conjunto de dependências da aplicação.
+            if caminho.name.lower() == "pipfile":
+                permitidos = {"pipfile.lock"} if pasta == caminho.parent else set()
+            elif pasta == caminho.parent:
+                permitidos = {"poetry.lock", "uv.lock", "pdm.lock", "pylock.toml", "requirements.txt"}
+            else:
+                permitidos = {"uv.lock"}
+            candidatos = {n for n in candidatos if PurePosixPath(n).name.lower() in permitidos}
+            if len(candidatos) > 1:
+                candidatos = {
+                    n for n in candidatos if PurePosixPath(n).name.lower() != "requirements.txt"
+                }
+        if candidatos:
+            return candidatos
+    return set()
+
+
 def _selecionar(proj, base):
-    # Em uma tarefa, examine as alterações e as travas correspondentes.
-    # A consulta sem ID inclui todos os arquivos conhecidos pelo Git.
-    commits, index, work = escopo(proj, proj.head if base is None else base)
-    alterados = set(commits) | set(index) | work
+    commits, staged, work = escopo(proj, proj.head if base is None else base)
+    alterados = set(commits) | set(staged) | work
     fontes = set(proj.paths())
     elegiveis = {n for n in fontes | alterados if "dependências" in temas(n) and fonte(n)}
     pedidos = elegiveis if base is None else elegiveis & alterados
-    disponiveis = {}
-    for n in sorted(elegiveis & fontes):
-        lock = formato(n)
-        if lock and os.path.lexists(proj.root / n):
-            disponiveis.setdefault((PurePosixPath(n).parent, lock[0]), set()).add(n)
+    index = _indice_completo(proj, elegiveis)
+    disco = {n for n in elegiveis & fontes if os.path.lexists(proj.root / n)}
     # Se só a trava mudar ou desaparecer, confira o manifesto relacionado.
     pastas = {(PurePosixPath(n).parent, formato(n)[0]) for n in pedidos if formato(n)}
-    pedidos = pedidos | {
+    pedidos |= {
         n
         for n in elegiveis & fontes
-        if (PurePosixPath(n).parent, MANIFESTOS.get(PurePosixPath(n).name.lower())) in pastas
+        if (PurePosixPath(n).parent, _ecossistema(PurePosixPath(n))) in pastas
     }
     vinculos = {}
-    conferir_indice = set()
     alvos = set()
-    faltam = 0
-    for n in sorted(pedidos):
-        if n not in fontes and not index.get(n):
-            continue
-        if formato(n):
-            alvos.add(n)
-            continue
-        caminho = PurePosixPath(n)
-        arquivo = caminho.name.lower()
-        eco = MANIFESTOS.get(arquivo)
-        if arquivo.endswith((".csproj", ".fsproj", ".vbproj")):
-            eco = "NuGet"
-        if not os.path.lexists(proj.root / n) and not index.get(n):
-            continue
-        # Suporte a workspaces com uma trava no diretório superior.
-        pais = caminho.parents if eco in {"npm", "crates.io", "PyPI", "Pub"} else [caminho.parent]
-        locks = next((disponiveis[(d, eco)] for d in pais if (d, eco) in disponiveis), set())
-        if locks:
-            alvos.update(locks)
-            if index.get(n):
-                conferir_indice.update(locks)
-            if arquivo == "package.json":
-                for lock in locks:
-                    vinculos.setdefault(lock, set()).add(n)
-        else:
-            faltam += 1
-    # Se só o manifesto foi preparado, a trava no índice pode ser a antiga
-    # do HEAD, mesmo quando a cópia de trabalho já foi atualizada.
-    if len(alvos) > MAX_ARQUIVOS:
-        return sorted(alvos), index, faltam, 0, vinculos
-    for nome in sorted(conferir_indice):
-        if not index.get(nome):
-            registro = _entrada_indice(proj, nome)
-            if registro is None:
-                faltam += 1
-            else:
-                index[nome] = registro
+    faltam = set()
+    for origem, presentes in (("disco", disco), ("índice", set(index))):
+        disponiveis = {}
+        for n in presentes:
+            lock = formato(n)
+            if lock:
+                disponiveis.setdefault((PurePosixPath(n).parent, lock[0]), set()).add(n)
+        for n in pedidos & presentes:
+            if formato(n):
+                alvos.add(n)
+                continue
+            caminho = PurePosixPath(n)
+            locks = _compativeis(caminho, disponiveis)
+            if not locks:
+                faltam.add(n)
+            for lock in locks:
+                alvos.add(lock)
+                if caminho.name.lower() == "pyproject.toml" or (
+                    caminho.name.lower() == "package.json" and formato(lock)[1] == "package-lock.json"
+                ):
+                    vinculos.setdefault((lock, origem), set()).add(n)
     excluidos = sum(
         "dependências" in temas(n) and not fonte(n) for n in (fontes if base is None else alterados)
     )
-    return sorted(alvos), index, faltam, excluidos, vinculos
+    return sorted(alvos), index, len(faltam), excluidos, vinculos
 
 
-def _indice(proj, entry):
-    mode, oid = entry
-    if mode not in (b"100644", b"100755"):
-        raise ValueError
-    [(_, conteudo)] = objetos(proj.root, {oid})
-    return conteudo
+def _carregar_indice(proj, alvos, index, vinculos):
+    nomes = set(alvos) & index.keys()
+    for (_, origem), manifestos in vinculos.items():
+        if origem == "índice":
+            nomes.update(manifestos)
+    ids = {}
+    for nome in nomes:
+        mode, oid = index[nome]
+        if mode not in (b"100644", b"100755"):
+            raise ValueError
+        ids[nome] = oid
+    # Git confere tipo e tamanho previamente. Limite a memória do lote,
+    # sem iniciar outro processo por manifesto ou ler blobs fora da seleção.
+    total = 0
+    conteudos = {}
+    for oid, dados in objetos(proj.root, set(ids.values())):
+        total += len(dados)
+        if total > MAX_BYTES:
+            raise ValueError
+        conteudos[oid] = dados
+    return {nome: conteudos[oid] for nome, oid in ids.items()}
 
 
 def _npm(texto):
@@ -189,62 +231,86 @@ def _npm(texto):
     return packages, pares
 
 
-def _entrada_indice(proj, nome):
-    registro = git(proj.root, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", nome)
-    if not registro:
-        return None
-    meta, _, arquivo = registro.partition(b"\t")
-    if not meta or os.fsdecode(arquivo) != nome + "\0":
-        raise ValueError
-    mode, oid, stage = meta.split()
-    if stage != b"0":
-        raise ValueError
-    return (mode, oid)
-
-
-def _confere_npm(proj, nome, manifestos, packages, divergentes, origem, index):
+def _confere_npm(nome, manifesto, packages, raw):
     if packages is None:
-        return True
-    pasta = PurePosixPath(nome).parent
-    for manifesto in manifestos:
-        chave = PurePosixPath(manifesto).parent.relative_to(pasta).as_posix()
-        resolvido = packages.get("" if chave == "." else chave)
-        if not isinstance(resolvido, dict):
+        return False
+    chave = PurePosixPath(manifesto).parent.relative_to(PurePosixPath(nome).parent).as_posix()
+    resolvido = packages.get("" if chave == "." else chave)
+    if not isinstance(resolvido, dict):
+        return False
+    declaracao = json.loads(raw)
+    for campo in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        declarado = declaracao.get(campo, {})
+        travado = resolvido.get(campo, {})
+        if not isinstance(declarado, dict) or not isinstance(travado, dict) or declarado != travado:
             return False
-        # Uma troca só no package.json preparado também precisa ser verificada.
-        entradas = []
-        if origem == "disco":
-            entradas.append(ler_fonte(proj.root, manifesto)[1])
-        if origem == "índice" or (not divergentes and (index.get(manifesto) or index.get(nome))):
-            registro = _entrada_indice(proj, manifesto)
-            if not registro:
-                return False
-            entradas.append(_indice(proj, registro))
-        for raw in entradas:
-            declaracao = json.loads(raw)
-            for campo in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-                declarado = declaracao.get(campo, {})
-                travado = resolvido.get(campo, {})
+        if campo in ("dependencies", "devDependencies"):
+            for nome_pacote, pedido in declarado.items():
+                if nome_pacote in declaracao.get("optionalDependencies", {}):
+                    continue
+                pacote = _pacote_direto(packages, chave, nome_pacote)
+                if pacote is None or not isinstance(pedido, str):
+                    return False
                 if (
-                    not isinstance(declarado, dict)
-                    or not isinstance(travado, dict)
-                    or declarado != travado
+                    not pacote.get("link")
+                    and re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.+-]+)?", pedido)
+                    and pacote.get("version") != pedido
                 ):
                     return False
-                if campo in ("dependencies", "devDependencies"):
-                    for nome_pacote, pedido in declarado.items():
-                        if nome_pacote in declaracao.get("optionalDependencies", {}):
-                            continue
-                        pacote = _pacote_direto(packages, chave, nome_pacote)
-                        if pacote is None or not isinstance(pedido, str):
-                            return False
-                        if (
-                            not pacote.get("link")
-                            and re.fullmatch(r"\d+\.\d+\.\d+(?:[-+][\w.+-]+)?", pedido)
-                            and pacote.get("version") != pedido
-                        ):
-                            return False
     return True
+
+
+def _pyproject(raw):
+    # Use o parser padrão sem carregar código, plugins ou backends de build.
+    try:
+        import tomllib
+    except ImportError:
+        raise ValueError from None
+    dados = tomllib.loads(raw.decode("utf-8-sig"))
+    projeto = dados.get("project", {})
+    deps = projeto.get("dependencies", [])
+    if "dependencies" in projeto.get("dynamic", []) or not isinstance(deps, list):
+        raise ValueError
+    nomes = set()
+    pares = set()
+    for dep in deps:
+        item = dep.split(";", 1)[0].strip()
+        m = re.match(r"([A-Za-z0-9][\w.-]*)(?:\[[\w., -]+\])?\s*(.*)$", item)
+        if not m or "@" in item:
+            raise ValueError
+        nome = normalizar_pypi(m[1])
+        nomes.add(nome)
+        pedido = m[2].strip(" ()")
+        if pedido.startswith("==") and not pedido.endswith(".*"):
+            fixo = PINO.fullmatch(f"{nome}{pedido}")
+            if not fixo:
+                raise ValueError
+            pares.add((nome, fixo[2]))
+        elif pedido and not pedido.startswith((">", "<", "~=", "!=")):
+            raise ValueError
+    poetry = dados.get("tool", {}).get("poetry", {}).get("dependencies", {})
+    for nome, valor in poetry.items():
+        if nome.lower() == "python":
+            continue
+        if isinstance(valor, dict):
+            if {"git", "path", "url"} & valor.keys():
+                raise ValueError
+            valor = valor.get("version", "*")
+        if not isinstance(valor, str):
+            raise ValueError
+        nome = normalizar_pypi(nome)
+        nomes.add(nome)
+        if re.fullmatch(r"\d[\w.!+-]*", valor):
+            pares.add((nome, valor))
+    return nomes, pares
+
+
+def _manifestos(proj, nome, origem, index, vinculos):
+    for manifesto in sorted(vinculos.get((nome, origem), ())):
+        raw = ler_fonte(proj.root, manifesto)[1] if origem == "disco" else index[manifesto]
+        if len(raw) > 2 * 1024 * 1024 or b"\0" in raw:
+            raise ValueError
+        yield manifesto, raw
 
 
 def _pacote_direto(packages, chave, nome):
@@ -266,6 +332,10 @@ def inventario(proj, base=None):
         erros.append(f"{excluidos} arquivo(s) de dependências fora do filtro. Confira separadamente.")
     if len(alvos) > MAX_ARQUIVOS:
         return [], ["Inventário excede o limite de arquivos. Revise o escopo."]
+    try:
+        index = _carregar_indice(proj, alvos, index, vinculos)
+    except ValueError:
+        return [], ["Índice indisponível, vinculado ou fora do limite. Confira as versões preparadas."]
     total = 0
     for numero, nome in enumerate(alvos, 1):
         eco, form = formato(nome)
@@ -278,16 +348,15 @@ def inventario(proj, base=None):
             continue
         versoes = []
         if atual is not None:
-            versoes.append(("disco", atual))
-        if index.get(nome):
-            try:
-                salvo = _indice(proj, index[nome])
-            except ValueError:
-                erros.append(f"arquivo {numero} não é regular no índice")
-                continue
+            versoes.append((["disco"], atual))
+        if nome in index:
+            salvo = index[nome]
             if atual is None or salvo.replace(b"\r\n", b"\n") != atual.replace(b"\r\n", b"\n"):
-                versoes.append(("índice", salvo))
-        for origem, dados in versoes:
+                versoes.append((["índice"], salvo))
+            else:
+                versoes[0][0].append("índice")
+        for lados, dados in versoes:
+            origem = lados[0]
             total += len(dados)
             if total > MAX_BYTES or len(entradas) >= MAX_ARQUIVOS:
                 return [], ["Inventário grande demais para uma consulta. Revise o escopo."]
@@ -300,19 +369,7 @@ def inventario(proj, base=None):
                 erros.append(f"arquivo {numero} binário ou com possível credencial. Confira a triagem.")
                 continue
             pares = set()
-            if form == "package-lock.json":
-                try:
-                    packages, pares = _npm(texto)
-                    outra_versao = len(versoes) > 1
-                    if not _confere_npm(
-                        proj, nome, vinculos.get(nome, ()), packages, outra_versao, origem, index
-                    ):
-                        erros.append(
-                            f"arquivo {numero} · package.json diverge do arquivo de versões no {origem} ou no índice"
-                        )
-                except (OSError, ValueError, TypeError, AttributeError, RecursionError):
-                    erros.append(f"arquivo {numero} · inventário npm não validado. Confira as versões.")
-                    continue
+            declarados = set()
             if form == "requirements.txt":
                 dados, pares, nao_resolvidos = fixados(texto)
                 if nao_resolvidos:
@@ -323,5 +380,33 @@ def inventario(proj, base=None):
                     if not nao_resolvidos:
                         erros.append(f"arquivo {numero} sem versões fixadas")
                     continue
-            entradas.append(Entrada(numero, nome, origem, eco, form, dados, pares))
+            try:
+                if form == "package-lock.json":
+                    packages, pares = _npm(texto)
+                for lado in lados:
+                    for manifesto, raw in _manifestos(proj, nome, lado, index, vinculos):
+                        if form == "package-lock.json" and not _confere_npm(
+                            nome, manifesto, packages, raw
+                        ):
+                            erros.append(
+                                f"arquivo {numero} · package.json diverge do arquivo de versões no {lado}"
+                            )
+                        elif eco == "PyPI":
+                            nomes, fixos = _pyproject(raw)
+                            declarados.update(nomes)
+                            if form == "requirements.txt":
+                                if not fixos.issubset(pares) or not nomes.issubset(
+                                    {p[0] for p in pares}
+                                ):
+                                    erros.append(
+                                        f"arquivo {numero} · pyproject.toml diverge das versões no {lado}"
+                                    )
+                            else:
+                                pares.update(fixos)
+            except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+                erros.append(
+                    f"arquivo {numero} · inventário {eco} não validado. Confira o manifesto e as versões."
+                )
+                continue
+            entradas.append(Entrada(numero, nome, origem, eco, form, dados, pares, declarados))
     return entradas, erros

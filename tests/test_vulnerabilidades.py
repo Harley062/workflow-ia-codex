@@ -371,3 +371,112 @@ class Integracao(unittest.TestCase):
             resultado = osv.consultar(self.projeto)
         self.assertEqual(resultado["estado"], "inconclusiva")
         self.assertIn("mudou", str(resultado["pendencias"]))
+
+    def test_indice_igual_ao_head_tambem_precisa_ser_consultado(self):
+        self.git("add", "requirements.txt")
+        self.git(
+            "-c", "user.name=Teste", "-c", "user.email=teste@example.invalid", "commit", "-qm", "pacotes"
+        )
+        p = Projeto(self.repo)
+        self.fonte.write_text("exemplo==2.0.0\n")
+        for base in (None, "inicial", p.head):
+            entradas, erros = inventario(p, base)
+            self.assertFalse(erros)
+            self.assertEqual(
+                [(x.origem, x.dados) for x in entradas],
+                [("disco", b"exemplo==2.0.0\n"), ("índice", b"exemplo==1.2.3\n")],
+            )
+        self.fonte.rename(self.repo / "antiga.txt")
+        for base in (None, "inicial", p.head):
+            entradas, erros = inventario(p, base)
+            self.assertFalse(erros)
+            self.assertEqual([(x.origem, x.dados) for x in entradas], [("índice", b"exemplo==1.2.3\n")])
+        self.git("add", "--update")
+        self.assertEqual(inventario(p, p.head), ([], []))
+
+    def test_manifesto_python_nao_pode_usar_inventario_de_desenvolvimento(self):
+        projeto = self.repo / "pyproject.toml"
+        projeto.write_text('[project]\ndependencies = ["producao==1.0.0"]\n')
+        for nome in (
+            "requirements-dev.txt",
+            "constraints.txt",
+            "requirements.in",
+            "requirements-tests.txt",
+        ):
+            alvo = self.repo / nome
+            self.fonte.rename(alvo)
+            entradas, erros = inventario(self.projeto)
+            self.assertTrue(entradas)
+            self.assertIn("manifesto", str(erros))
+            alvo.rename(self.fonte)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "a conferência de TOML usa tomllib")
+    def test_declaracoes_do_pyproject_e_do_indice(self):
+        projeto = self.repo / "pyproject.toml"
+        projeto.write_text('[project]\ndependencies = ["exemplo[extra]==1.2.3"]\n')
+        self.git("add", "-A")
+        self.assertFalse(inventario(self.projeto)[1])
+        projeto.write_text('[project]\ndependencies = ["outro>=2.0"]\n')
+        _, erros = inventario(self.projeto)
+        self.assertIn("diverge", str(erros))
+        self.git("add", "-A")
+        projeto.write_text('[project]\ndependencies = ["exemplo==1.2.3"]\n')
+        _, erros = inventario(self.projeto)
+        self.assertIn("índice", str(erros))
+        self.git("add", "-A")
+        projeto.write_text('[project]\ndependencies = ["exemplo==2.0.0"]\n')
+        self.assertIn("diverge", str(inventario(self.projeto)[1]))
+
+    @unittest.skipIf(sys.version_info < (3, 11), "a conferência de TOML usa tomllib")
+    def test_pyproject_com_trava_exige_as_declaracoes_no_retorno(self):
+        self.fonte.rename(self.repo / "anotacao.txt")
+        (self.repo / "pyproject.toml").write_text(
+            '[project]\ndependencies = ["producao>=1.0","outro==1.2.3"]\n'
+        )
+        (self.repo / "uv.lock").write_text("version = 1\n")
+        entradas, erros = inventario(self.projeto)
+        self.assertFalse(erros)
+        self.assertEqual(entradas[0].declarados, {"producao", "outro"})
+        self.assertEqual(entradas[0].esperados, {("outro", "1.2.3")})
+        with self.assertRaises(osv.ErroOSV):
+            osv.interpretar(1, relatorio("controle", pacote()), {"controle": entradas[0]}, False)
+
+    def test_indice_com_manifesto_npm_divergente_mesmo_que_o_disco_esteja_correto(self):
+        p = self.repo / "package.json"
+        p.write_text('{"dependencies":{"lib":"2.0.0"}}')
+        (self.repo / "package-lock.json").write_text(
+            '{"lockfileVersion":3,"packages":{"":{"dependencies":{"lib":"1.0.0"}},"node_modules/lib":{"version":"1.0.0"}}}'
+        )
+        self.git("add", "-A")
+        self.git(
+            "-c", "user.name=Teste", "-c", "user.email=teste@example.invalid", "commit", "-qm", "base"
+        )
+        p.write_text('{"dependencies":{"lib":"1.0.0"}}')
+        projeto = Projeto(self.repo)
+        _, erros = inventario(projeto, projeto.head)
+        self.assertIn("índice", str(erros))
+
+    def test_leitura_do_indice_em_lote_so_dos_arquivos_elegiveis(self):
+        from inventario import objetos
+
+        for i in range(6):
+            (self.repo / f"requirements-{i}.txt").write_text(f"exemplo==1.0.{i}\n")
+        (self.repo / "outra.py").write_text("exemplo = 0\n")
+        self.git("add", "-A")
+        with patch("inventario.objetos", wraps=objetos) as leitura:
+            itens, erros = inventario(self.projeto)
+        self.assertFalse(erros)
+        self.assertEqual(len(itens), 7)
+        leitura.assert_called_once()
+        self.assertEqual(len(leitura.call_args.args[1]), 7)
+
+    def test_manifesto_python_dinamico_ou_invalido(self):
+        path = self.repo / "pyproject.toml"
+        for raw in (
+            '[project]\ndynamic = ["dependencies"]\n',
+            '[project]\ndependencies = ["exemplo @ file:///externo"]\n',
+            "[tool.poetry.dependencies",
+        ):
+            path.write_text(raw)
+            _, erros = inventario(self.projeto)
+            self.assertTrue(erros)

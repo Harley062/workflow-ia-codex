@@ -137,7 +137,11 @@ def interpretar(code, data, arquivos, locais):
                 raise ValueError
             encontrados.add((normalizar_pypi(nome) if entrada.eco == "PyPI" else nome, versao))
             avisos.extend(grupos(item, indices(entrada, pacote, locais)))
-        if not encontrados or not entrada.esperados.issubset(encontrados):
+        if (
+            not encontrados
+            or not entrada.esperados.issubset(encontrados)
+            or not entrada.declarados.issubset({p[0] for p in encontrados})
+        ):
             raise ErroOSV("O scanner não confirmou todas as versões esperadas. Confira a resolução.")
         total += len(encontrados)
     if pendentes or not total or (code == 1 and not avisos):
