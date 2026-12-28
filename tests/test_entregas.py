@@ -133,14 +133,53 @@ class Entregas(test_fluxo.ProjetoBase):
         self.assertIn("índice", report["proxima"])
         self.assertIn("disco", report["proxima"])
 
+    def test_decisao_nova_nao_herda_parecer_uso_ou_aceite(self):
+        self.nova("--entrega", "pedido", "--risco", "critica", "--uso")
+        self.verificar()
+        codigo = self.cmd("status", "ex")["revisao"]["sha256"]
+        for tipo, resultado in (("revisao", "aprovada"), ("uso", "validado"), ("aceite", "aceito")):
+            self.cmd(
+                tipo,
+                "ex",
+                resultado,
+                "--codigo",
+                codigo,
+                "--fonte",
+                "cenario de teste",
+                "--resumo",
+                "Exemplo fictício da regra inicial",
+            )
+        self.cmd("retomar", "--exigir")
+        self.cmd("entrega", "pedido", "--decisao", "Considerar apenas os ativos")
+        self.verificar()
+        f = self.cmd("retomar", "--exigir", code=2)["frentes"][0]
+        self.assertEqual(f["aceite"], "desatualizada")
+        self.assertEqual(f["etapas"]["teste/principal"], "passou")
+        for campo in ("revisao", "uso", "aceite"):
+            self.assertEqual(f["etapas"][campo], "desatualizada")
+        self.assertEqual(self.cmd("status", "ex")["aceite"], "aceito")
+        for tipo, resultado in (("revisao", "aprovada"), ("uso", "validado")):
+            self.cmd(
+                tipo,
+                "ex",
+                resultado,
+                "--codigo",
+                codigo,
+                "--fonte",
+                "cenario de teste",
+                "--resumo",
+                "Exemplo fictício da decisão atual",
+            )
+        atual = self.cmd("retomar", "--exigir")["frentes"][0]
+        self.assertEqual(atual["aceite"], "desatualizada")
+
     def test_validacao_e_isolamento(self):
         self.cmd("entrega", "pedido", "--decisao", "senha: exemplo", code=2)
         self.cmd("entrega", "pedido", "--decisao", "Dois\nparágrafos", code=2)
         self.cmd("entrega", "pedido", "--decisao", "Apenas ativos")
         self.nova("--entrega", "ausente", code=1)
         self.assertEqual(self.cmd("listar"), [])
-        self.git("remote", "add", "extra", "https://example.invalid/outro")
-        self.git("remote", "rename", "extra", "origin")
+        self.git("remote", "set-url", "origin", "https://example.invalid/outro")
         outro = self.cmd("retomar")
         self.assertEqual(outro["entregas"], [])
         self.assertNotIn("Apenas ativos", str(outro))

@@ -206,6 +206,32 @@ def pendente(f, motivo):
     f["situacao"] = "pendente"
 
 
+def vigencia(f, entrega, events):
+    """Uma prova anterior à decisão continua no histórico da tarefa, sem valer para o pedido novo."""
+    conjunta = f["nome"] == INTEGRACAO
+    limite = entrega["versao"] if conjunta else entrega["desde"]
+    ultimas = {nome: prova["inicio"] for nome, prova in f["provas"].items()}
+    for event in events:
+        if event["tipo"] in ("revisao", "uso", "aceite"):
+            ultimas[event["tipo"]] = event["seq"]
+    antigas = [nome for nome, seq in ultimas.items() if seq < limite]
+    if antigas:
+        motivo = "a decisão mudou" if min(ultimas.values()) < entrega["desde"] else "as frentes mudaram"
+        for nome in antigas:
+            f["etapas"][nome] = "desatualizada"
+        if "aceite" in antigas:
+            f["aceite"] = "desatualizada"
+        for cobertas in f["cobertura"].values():
+            cobertas[:] = [suite for suite in cobertas if suite not in antigas]
+        exigidas = [nome for nome in antigas if nome != "aceite"]
+        if exigidas:
+            pendente(f, motivo + ". Reavalie as evidências anteriores · " + ", ".join(exigidas))
+    if conjunta:
+        for i in range(1, len(f["criterios"]) + 1):
+            if not any(k.startswith("teste/") for k in f["cobertura"].get(str(i), [])):
+                pendente(f, f"critério {i} da integração precisa de teste na composição atual")
+
+
 def avaliar_frente(db, v, e, p, projetos, cache, locais):
     scope = v["escopo"]
     events = ler(db, scope, v["tarefa"])
@@ -263,14 +289,7 @@ def avaliar_frente(db, v, e, p, projetos, cache, locais):
     f.update(mudancas)
     if f["indice_alterado"] and f["disco_difere_do_indice"]:
         pendente(f, "o índice difere do disco testado. Confira o que vai entrar no commit")
-    if any(item["inicio"] < e["desde"] for item in provas.values()):
-        pendente(f, "a decisão mudou. Reavalie os critérios e repita as provas anteriores à decisão")
-    if f["nome"] == INTEGRACAO:
-        testes = [
-            k for k, estado in rel["etapas"].items() if k.startswith("teste/") and estado == "passou"
-        ]
-        if not testes or any(provas.get(k, {}).get("inicio", 0) < e["versao"] for k in testes):
-            pendente(f, "execute o teste de integração depois de definir as frentes")
+    vigencia(f, e, events)
     return f
 
 
@@ -384,6 +403,8 @@ def exibir(rel):
                 )
             if f.get("nota"):
                 print("  Nota ·", f["nota"])
+            if "aceite" in f:
+                print("  Aceite humano ·", f["aceite"])
             for motivo in f["pendencias"]:
                 print("  Falta ·", motivo)
     print("Próxima ação ·", rel["proxima"])
