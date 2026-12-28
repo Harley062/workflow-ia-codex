@@ -1,0 +1,72 @@
+# Prova · Workflow IA para Codex
+
+**Quais testes passaram? Que requisito cada um cobre? O código mudou depois?**
+
+Prova é uma skill para o Codex e uma ferramenta de terminal que ajuda a responder a essas três perguntas. Cada tarefa guarda seus critérios, execuções e pendências em um diário local. Se uma alteração invalidar o resultado, o relatório avisa antes da entrega.
+
+[Experimentar](#experimente-sem-instalar) · [Instalar](#instale-no-codex) · [Guia dos comandos](prova/references/operacao.md) · [Contribuir](CONTRIBUTING.md)
+
+## Experimente sem instalar
+
+Com Python 3.10 ou mais recente e Git no PATH, clone o projeto e rode a demonstração. No Linux e macOS, substitua `python` por `python3` se necessário.
+
+```sh
+git clone https://github.com/Harley062/workflow-ia-codex.git
+cd workflow-ia-codex
+python -I -B demo.py
+```
+
+Um sistema de reservas recusa um grupo de cinco pessoas quando há exatamente cinco vagas. O exemplo cria um repositório temporário, corrige a comparação e confere se um teste detecta a volta do defeito.
+
+```text
+1/4 · Falha reproduzida. A última vaga era recusada.
+2/4 · Correção verificada. 2 testes passaram.
+3/4 · A asserção LIMITE detectou a regressão na cópia temporária.
+4/4 · Código alterado. As duas provas venceram e precisam ser refeitas.
+```
+
+O último passo altera a regra de propósito. A demonstração termina com as provas vencidas e remove o exemplo temporário. Nenhum perfil do Codex é alterado.
+
+## Instale no Codex
+
+Execute o instalador na pasta do projeto.
+
+```sh
+python -I -B instalar.py
+```
+
+Abra uma nova conversa no Codex em um projeto Git e faça um pedido como este.
+
+> $prova Corrija o cálculo de vagas. Permita reservar a quantidade exata e recuse uma pessoa a mais. Mostre qual teste verifica cada caso.
+
+Para continuar em outra sessão, indique o que deseja retomar.
+
+> $prova Retome a tarefa desta branch. O que foi verificado, o que mudou e qual é o próximo passo?
+
+O instalador usa `$CODEX_HOME/skills/prova` ou `~/.codex/skills/prova`. Ele preserva as outras skills e o arquivo `AGENTS.md`. Para atualizar, rode o instalador de novo. Se houver edições locais na skill, a atualização para e avisa. Para remover, use `python -I -B instalar.py --remover`. O diário permanece no computador.
+
+## Como funciona
+
+| Etapa | Evidência |
+| --- | --- |
+| Escopo | Objetivo e critérios observáveis da tarefa |
+| Teste | Resultado, quantidade reconhecida, duração e revisão verificada |
+| Mutação opcional | Uma mudança no código provoca exatamente a falha esperada |
+| Revisão | Parecer independente na trilha crítica e validação de uso quando prevista |
+| Entrega | Pendências por critério, verificação de referências e revisão atual |
+
+O comando `conferir` retorna 2 se houver pendências. Saída zero em uma suíte sem nenhum teste reconhecido deixa a prova inconclusiva. Uma checagem simples, como `git diff --check`, tem registro separado.
+
+A ferramenta funciona também [direto no terminal](prova/references/operacao.md). Não há pacotes Python obrigatórios. A mutação aceita testes diretos em Python e Node.js com fontes explícitas em cópias temporárias.
+
+## Privacidade e limites
+
+- O diário SQLite em `~/.prova/workflow` separa repositórios, cópias de trabalho e branches. Decisões técnicas podem ser consultadas pelas branches do mesmo repositório. Não inclua dados privados nos resumos.
+- O código registra hashes do comando e do trecho final da saída, sem gravar o comando ou a saída bruta no diário. Prova não envia o histórico para um servidor.
+- A comparação usa o commit e os [arquivos elegíveis](prova/scripts/contexto.py) antes e depois da execução. Formatos não cobertos, arquivos ignorados e alterações desfeitas no intervalo exigem revisão à parte.
+- O executor não é uma sandbox. Use apenas testes confiáveis em ambiente isolado. Eles podem ler arquivos, alterar o repositório e acessar a rede.
+- A escolha das suítes e a associação aos critérios precisam de revisão humana. Os pareceres e aceites registrados são declarações. O programa não autentica o revisor nem autoriza publicar.
+
+## Créditos
+
+Criado por [Harley062](https://github.com/Harley062) com assistência do Codex. As ideias de prova, revisão independente e teste de mutação foram inspiradas pelo [Workflow IA da H.Tech para Claude Code](https://github.com/H-Tech-Consultoria-em-Tecnologia/workflow-ia-claude-code). Esta implementação em Python funciona de forma independente.
