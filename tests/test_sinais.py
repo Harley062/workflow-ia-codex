@@ -29,6 +29,13 @@ class SinaisTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 resumo(valor)
 
+    def test_campos_multiplataforma(self):
+        for fim in ("\n", "\r\n"):
+            texto = "    DB_PASS" + "WORD: valor_ficticio" + fim
+            self.assertTrue(credencial(texto, campos=True))
+            self.assertFalse(credencial(texto, campos=False))
+            self.assertTrue(credencial("token" + " = 'abc'" + fim, campos=False))
+
     def test_referencias_comuns(self):
         for exemplo in (
             "token = os.environ['EXEMPLO']",

@@ -10,7 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from sinais import credencial, origem, protegido  # noqa: E402
+from sinais import configuracao, credencial, origem, protegido  # noqa: E402
 
 
 def chave(s):
@@ -103,19 +103,28 @@ def analisar(tool, command):
     if not isinstance(command, str) or not command.strip():
         return "Entrada de ferramenta inválida. Confira a operação.", None
     if tool == "apply_patch":
-        for name in ARQUIVO.findall(command):
-            if protegido(name.strip().replace("\\", "/")):
+        campos = False
+        for line in command.splitlines():
+            header = ARQUIVO.fullmatch(line)
+            if header:
+                name = header[1].strip().replace("\\", "/")
+                if protegido(name):
+                    return (
+                        "O patch aponta para um arquivo sensível. Use o canal de configuração do projeto.",
+                        None,
+                    )
+                campos = configuracao(name)
+            # Trechos de contexto e remoções não devem impedir a correção.
+            elif line.startswith("+") and credencial(line[1:], campos=campos):
                 return (
-                    "O patch aponta para um arquivo sensível. Use o canal de configuração do projeto.",
+                    "Possível credencial nas linhas adicionadas. Retire o valor antes de editar.",
                     None,
                 )
-        # Trechos de contexto e remoções não devem impedir a correção.
-        if any(credencial(line[1:]) for line in command.splitlines() if line.startswith("+")):
-            return "Possível credencial nas linhas adicionadas. Retire o valor antes de editar.", None
     elif tool == "Bash":
         if (
             PRIVADO.search(command)
-            or credencial(command)
+            or credencial(command, campos=False)
+            or any(protegido(p.replace("\\", "/")) for p in re.split(r"[\s'\"=:;|&()<>]+", command) if p)
             or re.search(
                 r"(?:^|[\s._-])(?:token|password|api[_-]?key|secret|senha|passwd)(?:=|\s+)[\w-]{6,}",
                 command,

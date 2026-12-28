@@ -110,6 +110,8 @@ def parser():
 
 
 def identificador(s):
+    if credencial(s):
+        raise argparse.ArgumentTypeError("Use um identificador técnico sem credenciais.")
     if not re.fullmatch("[a-z0-9][a-z0-9-]{0,59}", s):
         raise argparse.ArgumentTypeError("Use até 60 letras minúsculas, dígitos e hífens.")
     return s

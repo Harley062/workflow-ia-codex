@@ -67,6 +67,21 @@ class Politica(unittest.TestCase):
         self.assertTrue(analisar("apply_patch", "*** Move to: pasta/id_rsa\n")[0])
         self.assertIsNone(analisar("apply_patch", "*** Update File: regra.py\n+pass")[0])
 
+    def test_paridade_entre_patch_terminal_e_triagem(self):
+        for name in (
+            "conf/credentials.json",
+            ".docker/config.json",
+            "pasta/.pgpass",
+            r"pasta\service-account.json",
+        ):
+            self.assertTrue(analisar("Bash", "Get-Content '" + name + "'")[0], name)
+            self.assertTrue(analisar("apply_patch", "*** Update File: " + name + "\n+valor")[0], name)
+        code = "*** Update File: app.py\n+token = False\n+password = password"
+        self.assertEqual(analisar("apply_patch", code), (None, None))
+        cfg = "\n*** Update File: config.yml\n+api_" + "key: VALOR_PRIVADO"
+        self.assertTrue(analisar("apply_patch", code + cfg)[0])
+        self.assertEqual(analisar("Bash", "git diff --check"), (None, None))
+
     def test_origem_exata(self):
         self.assertEqual(origem("git@host.example:Org/Repo.git"), "host.example/org/repo")
         self.assertEqual(origem("https://host.example/Org/Repo/"), "host.example/org/repo")

@@ -5,7 +5,7 @@ import re
 from pathlib import PurePosixPath
 
 from contexto import LIMITE, fonte, git, ler_fonte, resumo
-from sinais import CODIGO, credencial, protegido, temas
+from sinais import CODIGO, configuracao, credencial, protegido, temas
 
 
 def versoes(root, *refs):
@@ -119,8 +119,11 @@ def analisar(proj, base, locais=False):
             erros.append(f"arquivo {numero} · {origem} · fonte binária ou fora de UTF-8")
             return
         conferidos.add(numero)
-        if credencial(texto):
-            linha = next((i for i, s in enumerate(texto.splitlines(), 1) if credencial(s)), None)
+        campos = configuracao(nome)
+        if credencial(texto, campos=campos):
+            linha = next(
+                (i for i, s in enumerate(texto.splitlines(), 1) if credencial(s, campos=campos)), None
+            )
             onde = f" · linha {linha}" if linha else ""
             erros.append(
                 f"arquivo {numero} · {origem}{onde} · possível credencial, remova o valor e confira a exposição"

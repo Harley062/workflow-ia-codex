@@ -353,6 +353,26 @@ class ProjetoTeste(unittest.TestCase):
         self.git("remote", "set-url", "origin", "https://example.invalid/equipe/distinto.git")
         self.assertEqual(self.cmd("listar"), [])
 
+    def test_id_e_suite_sem_credencial(self):
+        valor = "sk-" + "x" * 24
+        err = self.cmd("nova", valor, "--objetivo", "Checar", "--criterio", "Seguro", code=2)
+        self.assertNotIn(valor, str(err))
+        self.assertFalse(self.data.exists())
+        self.nova()
+        err = self.cmd("provar", "ex", "--suite", valor, "--", sys.executable, "-m", "unittest", code=2)
+        self.assertNotIn(valor, str(err))
+        self.assertNotIn(valor.encode(), next(self.data.rglob("*.sqlite3")).read_bytes())
+        self.assertEqual(len(self.cmd("historico", "ex")), 1)
+
+    def test_campo_sem_aspas_so_em_configuracao(self):
+        (self.repo / "form.ts").write_text("token: string\npassword = password\n")
+        (self.repo / "conta.py").write_text("access_token = refresh_token\ntoken = False\n")
+        self.cmd("seguranca")
+        (self.repo / "app.yml").write_text("DB_PASS" + "WORD: valor_ficticio\n")
+        r = self.cmd("seguranca", code=2)
+        self.assertEqual(len(r["pendencias"]), 1)
+        self.assertNotIn("valor_ficticio", str(r))
+
     def test_seguranca_sem_diario(self):
         for name in (".env.local", "cofre.pfx", "id_rsa", "credenciais.json"):
             (self.repo / name).write_bytes(b"\xff\x00")

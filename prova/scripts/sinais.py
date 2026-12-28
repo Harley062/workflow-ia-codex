@@ -35,15 +35,28 @@ CREDENCIAL = re.compile(
 )
 CAMPO = re.compile(
     r"^[ \t-]*(?:[A-Z0-9]+[_-]){0,5}(?:API[_-]?KEY|TOKEN|SECRET|SENHA|PASSWORD|PASSWD|PWD)"
-    r"[ \t]*[:=][ \t]*([^\s#'\"$<>{}\[\](),;]{5,})[ \t]*(?:#.*)?$",
+    r"[ \t]*[:=][ \t]*([^\s#'\"$<>{}\[\](),;]{5,})[ \t]*(?:#.*)?\r?$",
     re.I | re.M,
 )
 
 
-def credencial(texto):
+def configuracao(nome):
+    arquivo = PurePosixPath(nome.lower())
+    return arquivo.suffix in {
+        ".yml",
+        ".yaml",
+        ".toml",
+        ".ini",
+        ".cfg",
+        ".properties",
+        ".env",
+    } or arquivo.name.startswith((".env", "dockerfile"))
+
+
+def credencial(texto, *, campos=True):
     if CREDENCIAL.search(texto):
         return True
-    return any(
+    return campos and any(
         not m[1]
         .lower()
         .startswith(("process.env.", "os.environ", "settings.", "config.", "env.", "self."))
