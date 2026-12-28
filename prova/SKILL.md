@@ -7,6 +7,12 @@ description: Aplicar o Workflow IA Prova a uma mudança de software quando a pes
 
 Leia as instruções do projeto. Use o caminho absoluto de `scripts/fluxo.py` desta skill com `python -I -B`, na pasta do repositório. Consulte [operação](references/operacao.md) para sintaxe e limites.
 
+## Planejamento de frentes
+
+- Identifique a pergunta que muda o resultado, consulte `plano ID` e só registre `--pergunta` quando faltar uma decisão relevante. Não repita uma pergunta já respondida. Separe o resultado esperado da solução proposta.
+- Antes de editar em paralelo, declare cada frente com `plano ID --frente NOME --responsavel PAPEL --missao TEXTO --criterio TEXTO --editar ARQUIVO`. Declare dependências com `--ler ARQUIVO` e `--depende NOME`. Revise `--json plano ID --locais` no contexto autorizado. Resolva disputas com um único editor. Abra a tarefa na pasta correta com `nova TAREFA --entrega ID --frente NOME --do-plano`.
+- Quando a delegação estiver autorizada e disponível, distribua as frentes independentes listadas em `disponiveis`. Passe objetivo, contexto mínimo, arquivos de cada responsável, dependências, restrições, critérios e formato de entrega. Sem delegação, siga a mesma ordem localmente. Reavalie o plano e integre os resultados com testes. Um plano não concede permissões.
+
 ## Continuidade entre sessões
 
 - Ao começar, consulte `retomar --listar`. Para um pedido de continuação, procure a entrega que corresponde ao objetivo e use `retomar ID` antes de editar. Se várias forem plausíveis, apresente as opções. Sem entrega vinculada, preserve a retomada local por `listar`, `historico` e `status`.

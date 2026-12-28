@@ -4,7 +4,9 @@ import os
 import subprocess
 from collections import defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
+import planejamento
 from conferencia import Conferencia
 from contexto import Projeto, anexar, digest, fonte, git, ler, resumo
 from seguranca import versoes
@@ -21,6 +23,7 @@ def opcoes_vinculo(cmd, identificador, obrigatorio=False):
 
 
 def comandos(choices, identificador, texto):
+    planejamento.comandos(choices, identificador, texto)
     cmd = choices.add_parser("entrega", help="criar ou atualizar uma entrega do repositório local")
     cmd.add_argument("id", type=identificador)
     op = cmd.add_mutually_exclusive_group(required=True)
@@ -56,9 +59,12 @@ def estado(events):
         decisao=None,
         desde=0,
         vinculos={},
+        plano={},
+        pergunta=None,
         versao=0,
     )
     for item in events:
+        planejamento.aplicar(e, item)
         op = item["tipo"]
         if op == "decisao":
             e.update(decisao=item["resumo"], desde=item["seq"])
@@ -68,16 +74,22 @@ def estado(events):
             e["vinculos"].pop(item["nome"])
         elif op in ("arquivada", "reaberta"):
             e["arquivada"] = op == "arquivada"
-        if op in ("decisao", "vinculo", "retirada"):
+        if op in ("decisao", "vinculo", "retirada", "planejada", "desplanejada"):
             e["versao"] = item["seq"]
     return e
+
+
+def planejar(db, a):
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        planejamento.salvar(db, GRUPO, estado(ler(db, GRUPO, a.id)), a)
 
 
 def editar(db, a):
     if a.historico:
         events = ler(db, GRUPO, a.id)
         estado(events)
-        return events
+        return [{k: v for k, v in event.items() if k not in ("editar", "ler")} for event in events]
     with db:
         db.execute("BEGIN IMMEDIATE")
         events = ler(db, GRUPO, a.id)
@@ -94,7 +106,7 @@ def editar(db, a):
         elif e["arquivada"]:
             raise ValueError("Entrega arquivada. Reabra antes de alterar.")
         elif a.decisao:
-            if e["decisao"] != a.decisao:
+            if e["decisao"] != a.decisao or e["pergunta"]:
                 anexar(db, GRUPO, a.id, "decisao", resumo=a.decisao)
         elif a.retirar:
             if a.retirar not in e["vinculos"]:
@@ -105,12 +117,34 @@ def editar(db, a):
     return dict(entrega=a.id, proxima="retomar " + a.id)
 
 
+def preparar_nova(db, p, a):
+    if not a.do_plano:
+        if not a.objetivo or not a.criterio:
+            raise ValueError("Informe --objetivo e --criterio ou use --do-plano.")
+        return
+    if not a.entrega or a.integracao or a.objetivo or a.criterio:
+        raise ValueError("Use --do-plano com --entrega e a frente, sem duplicar objetivo e critérios.")
+    nome = a.frente or a.id
+    a.versao_plano = db.execute("PRAGMA data_version").fetchone()
+    consulta = SimpleNamespace(id=a.entrega, listar=False, locais=False)
+    plano = retomar(db, p, consulta)["plano"]
+    if nome not in plano["disponiveis"]:
+        raise ValueError("Frente indisponível. Confira o plano antes de começar.")
+    dados = next(item for item in plano["atribuicoes"] if item["nome"] == nome)
+    if not dados["criterios"]:
+        raise ValueError("Inclua pelo menos um --criterio na atribuição antes de iniciar pelo plano.")
+    a.objetivo = dados["missao"]
+    a.criterio = dados["criterios"]
+
+
 def vincular(db, p, a, nova=None):
     if not a.entrega and (a.frente or a.integracao):
         raise ValueError("Informe --entrega para indicar a frente ou a integração.")
     with db:
         db.execute("BEGIN IMMEDIATE")
         if nova is not None:
+            if a.do_plano and a.versao_plano != db.execute("PRAGMA data_version").fetchone():
+                raise ValueError("O plano ou uma tarefa mudou durante a consulta. Confira novamente.")
             anexar(db, p.scope, a.id, "nova", **nova)
         elif not ler(db, p.scope, a.id):
             raise ValueError("Tarefa ausente nesta branch e pasta.")
@@ -219,7 +253,8 @@ def verificar_tarefa(conferencia, events, foto):
 def vigencia(f, entrega, events):
     """Uma prova anterior à decisão continua no histórico da tarefa, sem valer para o pedido novo."""
     conjunta = f["nome"] == INTEGRACAO
-    limite = entrega["versao"] if conjunta else entrega["desde"]
+    alteracao = entrega["plano"].get(f["nome"], {}).get("seq", 0)
+    limite = entrega["versao"] if conjunta else max(entrega["desde"], alteracao)
     ultimas = {nome: prova["inicio"] for nome, prova in f["provas"].items()}
     for event in events:
         if event["tipo"] in ("revisao", "uso", "aceite"):
@@ -353,7 +388,9 @@ def retomar(db, p, a):
     pendencias = []
     if e["arquivada"]:
         pendencias.append("entrega arquivada. Reabra para continuar")
-    if not frentes:
+    plano = planejamento.analisar(e, frentes, a.locais)
+    pendencias.extend(plano["pendencias"])
+    if not frentes and not plano["atribuicoes"]:
         pendencias.append("vincule uma tarefa à entrega")
     for f in frentes + ([integrada] if integrada else []):
         pendencias.extend(f"{f['nome']} · {motivo}" for motivo in f["pendencias"])
@@ -368,6 +405,7 @@ def retomar(db, p, a):
         objetivo=e["objetivo"],
         decisao=e["decisao"],
         arquivada=e["arquivada"],
+        plano=plano,
         frentes=frentes,
         integracao=integrada,
         situacao="pendente" if pendencias else "verificação local concluída",
@@ -386,6 +424,7 @@ def exibir(rel):
         print(rel["entrega"], "·", rel["situacao"], "·", rel["objetivo"])
         if rel["decisao"]:
             print("Decisão vigente ·", rel["decisao"])
+        planejamento.exibir(rel["plano"])
         grupo = rel["frentes"] + ([rel["integracao"]] if rel["integracao"] else [])
         for f in grupo:
             local = "nesta pasta" if f["atual"] else "contexto " + f["contexto"]

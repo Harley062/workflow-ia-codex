@@ -6,6 +6,12 @@ Prova é uma skill para o Codex e uma ferramenta de terminal que ajuda a respond
 
 [Experimentar](#experimente-sem-instalar) · [Instalar](#instale-no-codex) · [Guia dos comandos](prova/references/operacao.md) · [Contribuir](CONTRIBUTING.md)
 
+## Planejamento de frentes · 1.5.0
+
+> $prova Planeje a exportação em duas frentes. O que posso fazer ao mesmo tempo e que decisão falta?
+
+O plano sugere perguntas, identifica edições concorrentes e mostra quem depende de quem. A missão e os critérios de uma frente disponível podem virar uma tarefa com `--do-plano`. Consulte o [guia de operação](prova/references/operacao.md).
+
 ## Continuidade entre sessões · 1.4.0
 
 Você pode reunir as tarefas da API e da tela de um pedido mesmo quando elas estão em branches diferentes.

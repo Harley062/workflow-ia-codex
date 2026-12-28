@@ -22,7 +22,7 @@ from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 
 def opcoes_osv(cmd):
@@ -94,8 +94,9 @@ def parser():
             cmd.add_argument("--commit", metavar="HASH")
         if name == "nova":
             entregas.opcoes_vinculo(cmd, identificador)
-            cmd.add_argument("--objetivo", type=texto, required=True)
-            cmd.add_argument("--criterio", type=texto, action="append", required=True)
+            cmd.add_argument("--do-plano", action="store_true", help="usar missão e critérios da frente")
+            cmd.add_argument("--objetivo", type=texto)
+            cmd.add_argument("--criterio", type=texto, action="append")
             cmd.add_argument("--risco", choices=RISCO)
             cmd.add_argument("--mutacao", action="store_true")
             cmd.add_argument("--uso", action="store_true")
@@ -301,7 +302,9 @@ def main():
         if op == "vincular":
             show(entregas.vincular(db, p, a))
             return 0
-        if op == "retomar":
+        if op in ("retomar", "plano"):
+            if op == "plano":
+                entregas.planejar(db, a)
             report = entregas.retomar(db, p, a)
             show(report)
             return 2 if a.exigir and ("entregas" in report or report["pendencias"]) else 0
@@ -335,6 +338,7 @@ def main():
             return registrar(db, scope, a.id, event_type, **fields)
 
         if op == "nova":
+            entregas.preparar_nova(db, p, a)
             auto = risco(" ".join([a.objetivo, *a.criterio]))
             level = a.risco or auto
             if auto == "critica":

@@ -12,6 +12,24 @@ python -I -B $fluxo listar
 
 Opções globais antes do comando. Use `--projeto PASTA` para outra raiz, `--json` para saída estruturada, `--estado PASTA` para um diário isolado fora do Git. O diagnóstico é local e não grava no repositório.
 
+## Planejar antes de editar
+
+Crie uma entrega com `entrega exportar --objetivo "Exportar pedidos"`. `plano exportar` sugere uma pergunta quando reconhecer um pedido genérico de exportação, melhoria ou desempenho. A sugestão é uma heurística. Verifique o contexto e registre apenas uma questão que de fato muda o resultado. `entrega ID --decisao` guarda a decisão confirmada e encerra a pergunta pendente.
+
+```powershell
+python -I -B $fluxo plano exportar --pergunta "Quais pedidos entram no arquivo?"
+python -I -B $fluxo entrega exportar --decisao "Incluir todas as páginas filtradas"
+python -I -B $fluxo plano exportar --frente api --responsavel dados --missao "Gerar o arquivo" --criterio "Uma linha por pedido" --editar docs/exportacao.md --editar src/exportar.py
+python -I -B $fluxo plano exportar --frente tela --responsavel interface --missao "Oferecer download" --criterio "Baixar os pedidos filtrados" --ler docs/exportacao.md --editar src/tela.ts
+python -I -B $fluxo --json plano exportar --locais
+python -I -B $fluxo nova gerar --entrega exportar --frente api --do-plano
+```
+
+- Uma atribuição declara missão, papel técnico, critérios, arquivos para editar ou consultar e dependências `--depende NOME`. Repita as opções de arquivo, dependência e critério conforme necessário. Usar o mesmo nome de frente substitui a atribuição inteira. `plano ID --retirar NOME` remove apenas a atribuição. A tarefa continua vinculada.
+- Os caminhos relativos ficam no diário local e aparecem na consulta com `--locais`. Não use dados privados nem nomes de pessoas. Dois editores do mesmo arquivo ficam em disputa. Quem lê espera por quem edita. A comparação é por caminho declarado, sem distinguir maiúsculas. Arquivos ainda não criados também podem ser declarados. O plano não bloqueia o editor nem reserva arquivos no Git.
+- O campo `disponiveis` orienta a divisão das frentes. A pergunta formal pausa a distribuição. Disputas e ciclos impedem as frentes envolvidas e seus dependentes de avançar. Outras frentes independentes continuam disponíveis. O comando não inicia processos de agentes.
+- `nova TAREFA --entrega ID --frente NOME --do-plano` recupera a missão e os critérios da frente disponível. Para uma tarefa já existente use `vincular`. Os critérios declarados no plano precisam constar literalmente na tarefa vinculada. Se mudar um critério, reveja o vínculo e teste novamente. Uma nova atribuição também exige novas evidências da frente e nova conferência da integração.
+
 ## Continuar entre sessões
 
 A entrega reúne tarefas que pertencem ao mesmo pedido no repositório local. Para um ajuste isolado, os comandos de tarefa continuam suficientes. Para trabalho em várias conversas, crie a entrega uma vez e vincule cada tarefa na própria pasta Git.
