@@ -59,6 +59,12 @@ O comando `conferir` retorna 2 se houver pendências. Saída zero em uma suíte 
 
 A ferramenta funciona também [direto no terminal](prova/references/operacao.md). Não há pacotes Python obrigatórios. A mutação aceita testes diretos em Python e Node.js com fontes explícitas em cópias temporárias.
 
+## Referências e documentação · 1.1.0
+
+O relatório aceita linhas e intervalos, inclusive em arquivos com espaços e acentos. Uma citação como ~tela inicial/ação.ts:2-8~ só passa se o arquivo tiver todo o trecho. Se alguém renomear o arquivo, a conferência aponta o caminho antigo e segue verificando as outras referências.
+
+~conferir~ também verifica links locais nas páginas Markdown alteradas desde a base da tarefa. Para conferir todas as páginas, use ~docs~. A leitura ignora exemplos de código nos formatos descritos no [guia de operação](prova/references/operacao.md), não abre links externos e não edita os documentos.
+
 ## Privacidade e limites
 
 - O diário SQLite em `~/.prova/workflow` separa repositórios, cópias de trabalho e branches. Decisões técnicas podem ser consultadas pelas branches do mesmo repositório. Não inclua dados privados nos resumos.

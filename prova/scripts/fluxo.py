@@ -13,9 +13,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from contexto import Projeto, diario, fonte, ler, registrar, resumo  # noqa: E402
+from documentos import conferir_docs  # noqa: E402
 from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def texto(value):
@@ -33,6 +34,8 @@ def parser():
     p.add_argument("--json", action="store_true")
     choices = p.add_subparsers(dest="acao", required=True)
     choices.add_parser("diagnostico", help="consultar cobertura e instruções sem escrever")
+    docs = choices.add_parser("docs", help="conferir links locais de páginas Markdown sem rede")
+    docs.add_argument("paginas", nargs="*", metavar="ARQUIVO")
     choices.add_parser("listar", help="ver tarefas da branch atual")
     choices.add_parser("metricas", help="ver execuções e falhas desta branch")
     m = choices.add_parser("decisoes", help="consultar decisões técnicas deste repositório")
@@ -53,7 +56,8 @@ def parser():
         cmd = choices.add_parser(name, help=label)
         cmd.add_argument("id", type=identificador)
         if name == "conferir":
-            cmd.add_argument("--referencia", action="append", default=[], metavar="CAMINHO:LINHA")
+            cmd.add_argument("--referencia", action="append", default=[], metavar="CAMINHO:INICIO[-FIM]")
+            cmd.add_argument("--documento", action="append", default=[], metavar="ARQUIVO")
             cmd.add_argument("--commit", metavar="HASH")
         if name == "nova":
             cmd.add_argument("--objetivo", type=texto, required=True)
@@ -136,6 +140,8 @@ def apresentar(obj, formato):
         for k, v in obj["etapas"].items():
             if k != "aceite":
                 print(f"{k} · {v}")
+        if "documentos" in obj:
+            print(f"Documentação · {obj['documentos']} página(s), {obj['links']} link(s) local(is)")
         print("Aceite humano ·", obj["aceite"])
         if obj["nota"]:
             print("Última nota ·", obj["nota"])
@@ -163,6 +169,10 @@ def main():
     def show(obj):
         apresentar(obj, a.json)
 
+    if op == "docs":
+        report = conferir_docs(p, a.paginas)
+        show(report)
+        return 2 if report["pendencias"] else 0
     if op == "diagnostico":
         paths = p.paths()
         show(
@@ -199,6 +209,21 @@ def main():
             )
         )
         return 0
+    reports = {}
+
+    def verificar(events, snap, paginas=()):
+        result = avaliar(events, snap)
+        base = events[0].get("commit", "inicial")
+        key = (base, tuple(paginas))
+        if key not in reports:
+            reports[key] = conferir_docs(p, paginas, base)
+        docs = reports[key]
+        result.update(documentos=docs["documentos"], links=docs["links"])
+        result["pendencias"].extend(docs["pendencias"])
+        if result["pendencias"]:
+            result.update(situacao="pendente", proxima=result["pendencias"][0])
+        return result
+
     with closing(diario(p, a.estado.expanduser())) as db:
         if op == "decisoes":
             if a.registrar:
@@ -222,7 +247,7 @@ def main():
                 for e in events:
                     grouped.setdefault(e["id"], []).append(e)
                 snap = p.snapshot() if grouped else None
-                show([avaliar(group, snap) for group in grouped.values()])
+                show([verificar(group, snap) for group in grouped.values()])
             return 0
         events = ler(db, scope, a.id)
 
@@ -281,7 +306,7 @@ def main():
             if not re.fullmatch("[0-9a-f]{12,64}", a.codigo) or not snap["sha256"].startswith(a.codigo):
                 raise ValueError("O parecer não corresponde à revisão atual.")
             add(op, foto=snap, status=a.status, fonte=a.fonte, resumo=a.resumo)
-        current = avaliar(ler(db, scope, a.id), snap)
+        current = verificar(ler(db, scope, a.id), snap, getattr(a, "documento", ()))
         if op == "conferir":
             from contexto import referencias
 

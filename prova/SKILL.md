@@ -22,4 +22,6 @@ Leia as instruções do projeto. Use o caminho absoluto de `scripts/fluxo.py` de
 
 ## Entrega
 
+Ao citar linhas, passe o caminho relativo completo e o intervalo em `--referencia "tela inicial/ação.ts:2-8"`. Revise as pendências de links que `conferir` detectar. Para arquivos movidos, confira também as páginas que apontavam para o caminho antigo com `--documento` ou faça a varredura completa com `docs`. Não corrija exemplos de código como se fossem links reais.
+
 Confira documentação afetada, salve decisões confirmadas e anote pendências em `nota`. Rode `conferir` de novo após qualquer mudança ou commit. Confira citações com `--commit` e `--referencia`. Informe o resultado por critério, limites da evidência e próxima ação. A conferência local não concede autorização para envio, publicação, merge ou operação externa.

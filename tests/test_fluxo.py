@@ -138,6 +138,118 @@ class ProjetoTeste(unittest.TestCase):
         self.nova()
         self.assertEqual(len(self.cmd("listar")), 1)
 
+    def test_intervalos_e_renomeados(self):
+        d = self.repo / "tela inicial"
+        d.mkdir()
+        (d / "ação.ts").write_bytes(b"a\r\nb\r\n")
+        (d / "zero.ts").write_bytes(b"")
+        self.git("add", ".")
+        (self.repo / "regra.py").rename(self.repo / "nova.py")
+        self.nova("--risco", "rapida")
+        self.cmd("provar", "ex", "--tipo", "checagem", "--", "git", "diff", "--check")
+        self.cmd(
+            "conferir",
+            "ex",
+            "--referencia",
+            r"tela inicial\ação.ts:1-2",
+            "--referencia",
+            "tela inicial/ação.ts:2-2",
+            "--referencia",
+            "nova.py:1",
+        )
+        refs = [
+            "regra.py:1",
+            "tela inicial/ação.ts:1-3",
+            "tela inicial/ação.ts:0",
+            "tela inicial/ação.ts:2-1",
+            "tela inicial/zero.ts:1",
+            r"..\fora.py:1",
+            "nova.py:0-1",
+        ]
+        errors = self.cmd("conferir", "ex", *(a for ref in refs for a in ("--referencia", ref)), code=2)
+        self.assertEqual(len(errors["pendencias"]), len(refs))
+
+    def test_documentos(self):
+        d = self.repo / "docs"
+        d.mkdir()
+        for name in ("Ação #1.md", "100%.md", "(teste).md"):
+            (d / name).write_text("ok")
+        guia = d / "manual.md"
+        original = "\n".join(
+            [
+                "[ação](A%C3%A7%C3%A3o%20%231.md#abc) [taxa](100%.md)",
+                "[exemplo](<Ação %231.md>) [regra](../regra.py?x=2#topo) [par]((teste).md)",
+                "[url](https://example.invalid) [externo](//example.invalid/x) [a](#abc)",
+                "![ausente](faltou.png) [erro](%FF.md) [mais](outro.md)",
+                "~F~ [fora](../../fora.md) [erro](%2fetc) [exemplo](%5C%5Cserver)",
+                "    [indentado](ignorar.md)",
+                "~~~md",
+                "[ex](ignorar.md)",
+                "~~~~",
+                "``[ex](ignorar.md)``",
+                "```md",
+                "[não](ignorar.md)",
+                "```",
+                "~~~",
+                "[sem fechamento](ignorar.md)",
+            ]
+        )
+        guia.write_bytes(original.replace("\n", "\r\n").encode())
+        antes = guia.read_bytes()
+        resultado = self.cmd("docs", "docs/manual.md", code=2)
+        self.assertEqual(len(resultado["pendencias"]), 6, resultado)
+        self.assertEqual(resultado["documentos"], 1)
+        self.assertEqual(guia.read_bytes(), antes)
+        self.assertFalse(self.data.exists())
+        self.cmd("docs", "../fora.md", code=2)
+
+    def test_docs_movidos_e_privados(self):
+        (self.repo / "data").mkdir()
+        (self.repo / "data/privado.md").write_text("[privado](inexistente.md)")
+        (self.repo / "anterior.md").write_text("ok")
+        (self.repo / "guia.md").write_text("[a](anterior.md)\n[b](nova.md)\n[c](%00.md)")
+        self.git("add", "-A")
+        (self.repo / "anterior.md").rename(self.repo / "nova.md")
+        result = self.cmd("docs", code=2)
+        self.assertEqual(result["documentos"], 2)
+        self.assertEqual(result["links"], 3)
+        self.assertEqual(len(result["pendencias"]), 2)
+        self.assertIn("guia.md:1", result["pendencias"][0])
+        self.assertIn("guia.md:3", result["pendencias"][1])
+        self.cmd("docs", "data/privado.md", code=2)
+        self.assertFalse(self.data.exists())
+
+    def test_docs_automaticos_no_commit(self):
+        def commit():
+            self.git("add", "-A")
+            self.git(
+                "-c",
+                "user.name=Teste",
+                "-c",
+                "user.email=teste@example.invalid",
+                "commit",
+                "-qm",
+                "teste",
+            )
+
+        (self.repo / "anterior.md").write_text("[arquivo](antigo.md)")
+        commit()
+        self.nova("--risco", "rapida")
+        md = self.repo / "novo.md"
+        md.write_text("[quebrado](falta.md)")
+        commit()
+        self.cmd("provar", "ex", "--tipo", "checagem", "--", "git", "diff", "--check")
+        r = self.cmd("conferir", "ex", code=2)
+        self.assertEqual(len(r["pendencias"]), 1)
+        self.assertEqual(self.cmd("status", "ex")["pendencias"], r["pendencias"])
+        self.assertEqual(self.cmd("listar")[0]["pendencias"], r["pendencias"])
+        self.assertIn("novo.md:1", r["proxima"])
+        md.write_text("[corrigido](regra.py)")
+        self.cmd("provar", "ex", "--tipo", "checagem", "--", "git", "diff", "--check")
+        self.cmd("conferir", "ex")
+        self.cmd("conferir", "ex", "--documento", "anterior.md", code=2)
+        self.cmd("docs", code=2)
+
     def test_critica(self):
         self.nova("--risco", "critica", "--mutacao", "--uso")
         self.cmd("conferir", "ex", code=2)

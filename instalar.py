@@ -16,6 +16,7 @@ FILES = (
     "agents/openai.yaml",
     "references/operacao.md",
     "scripts/contexto.py",
+    "scripts/documentos.py",
     "scripts/fluxo.py",
     "scripts/mutation.py",
     "scripts/provas.py",

@@ -33,6 +33,23 @@ Em `regra.py` a linha 2 deve conter uma única ocorrência do operador. O teste 
 - `nota ID --resumo TEXTO` registra pendências e próximas ações. `decisoes --registrar TEXTO` registra uma decisão técnica confirmada para este repositório. Para substituir uma orientação, identifique a anterior no novo registro. `metricas` resume tentativas e duração da branch. Interprete com a cobertura de testes e a avaliação de uso.
 - `conferir ID` retorna 0 para critérios mecânicos satisfeitos, 2 para pendências e 1 em falhas operacionais. `status` permite consultar pendências sem código 2. Use `conferir ID --commit HASH --referencia arquivo.py:12` para validar o HEAD e a existência de linhas citadas. Repita `--referencia` para outros arquivos. Confira os critérios de negócio separadamente. O histórico mantém os eventos antigos após mudanças.
 
+## Referências e documentação
+
+Execute no repositório com `$fluxo` definido conforme o início deste guia.
+
+```powershell
+python -I -B $fluxo conferir limite --referencia "tela inicial\ação.ts:2-8" --referencia regra.py:2
+python -I -B $fluxo conferir limite --documento README.md
+python -I -B $fluxo docs
+python -I -B $fluxo docs README.md "docs/primeiros passos.md"
+```
+
+- As linhas começam em 1 e os dois extremos contam. Um arquivo vazio não tem linha 1. Use o caminho relativo completo, com barras normais ou invertidas. Cada referência é verificada por conta própria.
+- `listar`, `status` e `conferir` revisam as páginas elegíveis `.md` e `.mdx` diferentes do commit inicial da tarefa, inclusive arquivos novos fora do índice. Se faltar o commit de base, todas as páginas elegíveis entram. Use `--documento` para incluir outra página nessa conferência. A lista explícita de referências e páginas vale só para aquela execução.
+- `docs` é uma consulta sem criação de diário. Sem argumentos, lê todas as páginas elegíveis. Com caminhos, restringe a leitura à seleção. Retorna 2 se encontrar pendências. Em caso de mudança de nome ou remoção, faça uma verificação completa para localizar links antigos em páginas inalteradas.
+- O leitor reconhece links e imagens Markdown diretos, inclusive nomes com espaços entre sinais de menor e maior, parênteses simples, acentos, porcentagem literal e `%23`. Resolve os caminhos a partir da página e trata uma barra inicial como raiz do projeto. Não abre a rede, não altera arquivos nem lê o conteúdo do destino para validar um link.
+- Exemplos em linha entre crases, blocos cercados por crases ou tis e linhas com quatro espaços ou tabulação ficam de fora. Links externos, âncoras e parâmetros não são validados. HTML, referências indiretas, estruturas aninhadas ou multilinha e links gerados pela aplicação precisam de revisão manual. Destinos ignorados pelo Git ou fora da raiz podem exigir conferência à parte.
+
 ## Limites
 
 A impressão cobre HEAD e conteúdo local das fontes, testes, documentos e manifestos elegíveis conhecidos pelo Git, inclusive arquivos novos não ignorados. O filtro está em `scripts/contexto.py`. Revise separadamente arquivos ignorados, dados, binários, configurações privadas, submódulos e formatos fora do filtro. Uma edição desfeita entre leituras pode passar despercebida. Repetir a prova na revisão final. O diário não guarda o comando ou sua saída bruta, apenas resumos, códigos e hashes. Para diagnosticar falha, obtenha a saída sanitizada no ambiente isolado do projeto.

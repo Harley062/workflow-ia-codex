@@ -157,15 +157,24 @@ def referencias(proj, refs, commit):
     files = set(proj.paths()) if refs else set()
     for i, ref in enumerate(refs, 1):
         name, _, line = ref.rpartition(":")
-        name = Path(name).as_posix()
-        if name not in files or not fonte(name) or not re.fullmatch("[1-9][0-9]{0,8}", line):
+        name = Path(name.replace("\\", "/")).as_posix()
+        match = re.fullmatch(r"([1-9][0-9]{0,8})(?:-([1-9][0-9]{0,8}))?", line)
+        if name not in files or not fonte(name) or not match:
             erros.append(f"referência {i} inválida ou fora da cobertura")
             continue
+        start, end = int(match[1]), int(match[2] or match[1])
+        if end < start:
+            erros.append(f"referência {i} com intervalo invertido")
+            continue
         p = proj.root / name
-        if (
-            not p.is_file()
-            or p.resolve() != p.absolute()
-            or int(line) > len(p.read_bytes().splitlines())
-        ):
-            erros.append(f"referência {i} sem arquivo ou linha correspondente")
+        try:
+            if p.resolve() != p.absolute() or not p.is_file() or p.stat().st_size > 32 * 1024 * 1024:
+                erros.append(f"referência {i} sem arquivo disponível")
+                continue
+            total = len(p.read_bytes().splitlines())
+        except (OSError, RuntimeError):
+            erros.append(f"referência {i} indisponível")
+            continue
+        if end > total:
+            erros.append(f"referência {i} termina na linha {end}, mas o arquivo tem {total}")
     return erros
