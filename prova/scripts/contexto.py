@@ -238,14 +238,18 @@ def diario(project, base):
     return db
 
 
-def registrar(db, scope, ticket, kind, **data):
+def anexar(db, scope, ticket, kind, **data):
+    """Acrescenta um evento dentro da transação do chamador."""
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return db.execute(
+        "INSERT INTO eventos(escopo,tarefa,hora,tipo,dados) VALUES(?,?,?,?,?)",
+        (scope, ticket, now, kind, json.dumps(data, ensure_ascii=False)),
+    ).lastrowid
+
+
+def registrar(db, scope, ticket, kind, **data):
     with db:
-        db.execute(
-            "INSERT INTO eventos(escopo,tarefa,hora,tipo,dados) VALUES(?,?,?,?,?)",
-            (scope, ticket, now, kind, json.dumps(data, ensure_ascii=False)),
-        )
-    return db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        return anexar(db, scope, ticket, kind, **data)
 
 
 def ler(db, scope, ticket=None):

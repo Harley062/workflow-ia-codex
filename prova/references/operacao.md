@@ -12,6 +12,38 @@ python -I -B $fluxo listar
 
 Opções globais antes do comando. Use `--projeto PASTA` para outra raiz, `--json` para saída estruturada, `--estado PASTA` para um diário isolado fora do Git. O diagnóstico é local e não grava no repositório.
 
+## Continuar entre sessões
+
+A entrega reúne tarefas que pertencem ao mesmo pedido no repositório local. Para um ajuste isolado, os comandos de tarefa continuam suficientes. Para trabalho em várias conversas, crie a entrega uma vez e vincule cada tarefa na própria pasta Git.
+
+```powershell
+python -I -B $fluxo entrega exportar --objetivo "Entregar o CSV de pedidos filtrados"
+python -I -B $fluxo entrega exportar --decisao "Incluir todas as páginas filtradas"
+python -I -B $fluxo nova dados --entrega exportar --frente api --objetivo "Montar o arquivo" --criterio "Gerar uma linha por pedido filtrado"
+```
+
+Na pasta em que a tarefa `botao` já foi registrada, use o primeiro comando abaixo. O segundo consulta a entrega em outra sessão, em qualquer worktree do mesmo repositório.
+
+```powershell
+python -I -B $fluxo vincular botao --entrega exportar --frente tela
+python -I -B $fluxo retomar exportar
+```
+
+Com duas ou mais frentes, reserve uma tarefa diferente para o teste conjunto na pasta de integração. Vincule antes de executar o teste integrado. Use uma suíte que exerça de fato a interação e confira o que ela prova.
+
+```powershell
+python -I -B $fluxo nova juntar --entrega exportar --integracao --objetivo "Conferir a exportação completa" --criterio "Baixar pela tela o arquivo que a API produziu"
+python -I -B $fluxo --json retomar exportar --exigir
+```
+
+- `retomar` mostra a única entrega ativa ou lista as opções se houver ambiguidade. Sem entrega ativa, consulte `listar` e `status ID` na pasta. `retomar --listar` inclui as arquivadas. `--locais` inclui nomes de branches disponíveis no terminal privado. Cada frente mostra o contexto de `diagnostico`, objetivo, nota, revisão e provas. O JSON acrescenta os critérios e a cobertura.
+- `--exigir` retorna 2 com pendências, sem seleção ou em entrega arquivada. Sem a opção, a consulta informativa retorna 0. Falha operacional retorna 1. A consulta não dispara testes, downloads do OSV, troca de branch, merge ou publicação. Para atualizar evidências use os comandos da tarefa na pasta de origem.
+- A associação usa o contexto da pasta e da branch. Nenhuma conversa inteira, caminho absoluto ou URL é copiada para o vínculo. Uma pasta removida, trocada de branch ou fora do repositório fica indisponível. Para substituir, confira a identidade, use `entrega exportar --retirar tela` e vincule a tarefa correta. O histórico da anterior permanece. Clones independentes e máquinas diferentes têm diários próprios.
+- O nome da frente assume o ID da tarefa se omitido. `integracao` é reservado à opção `--integracao`. Um nome ou uma tarefa não pode ocupar duas posições na mesma entrega. Criar a tarefa e vinculá-la é uma operação única.
+- Uma nova `--decisao` registra o resumo vigente completo e pede nova verificação das provas anteriores. Repetir o mesmo texto preserva o resultado. Use `entrega exportar --historico` para consultar mudanças e `--arquivar` ou `--reabrir` para trocar a situação sem apagar nada nem declarar aceite.
+- O teste executa sobre o disco. Alterações no índice combinadas com diferenças locais elegíveis deixam o conjunto pendente. Entre pastas distintas, a frente deve estar sem alterações locais e o commit de cada frente deve integrar a história Git da pasta de integração. Se o histórico foi reescrito ou condensado, refaça a vinculação e os testes sobre as revisões efetivas. Na mesma pasta, a conferência usa a mesma foto do código. O Git confirma ancestralidade. Confira também o comportamento depois de conflitos e reversões.
+- Os limites de leitura de fontes, segurança e revisão de cada tarefa continuam valendo. Sem revisão disponível ou com alteração observada durante a consulta, investigue a pendência ou repita a leitura. O diário local não sincroniza autorizações, identidades nem publicação.
+
 ## Segurança antes dos testes
 
 Consulte [segurança](seguranca.md) para ver as formas aceitas pelo executor, os limites da triagem e a configuração opcional de comandos diretos no Codex. Rode `seguranca` para alterações locais ou `seguranca ID` para a base da tarefa. Veja os nomes das fontes elegíveis só em terminal privado com `--locais`. Resolva bloqueios antes de rodar as provas.

@@ -81,7 +81,7 @@ class Regras(unittest.TestCase):
         self.assertIn("sem resultado", avaliar(events, {})["proxima"])
 
 
-class ProjetoTeste(unittest.TestCase):
+class ProjetoBase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="prova projeto ")
         self.addCleanup(tmp.cleanup)
@@ -128,11 +128,20 @@ class ProjetoTeste(unittest.TestCase):
         self.assertEqual(r.returncode, code, (args, r.stderr, r.stdout))
         return json.loads(r.stdout) if r.stdout else r.stderr
 
-    def nova(self, *args):
+    def nova(self, *args, code=0):
         return self.cmd(
-            "nova", "ex", "--objetivo", "Corrigir regra", "--criterio", "Aceitar limite", *args
+            "nova",
+            "ex",
+            "--objetivo",
+            "Corrigir regra",
+            "--criterio",
+            "Aceitar limite",
+            *args,
+            code=code,
         )
 
+
+class ProjetoTeste(ProjetoBase):
     def test_sem_remoto(self):
         self.git("remote", "remove", "origin")
         self.nova()

@@ -18,6 +18,8 @@ FILES = (
     "references/seguranca.md",
     "references/vulnerabilidades.md",
     "scripts/contexto.py",
+    "scripts/conferencia.py",
+    "scripts/entregas.py",
     "scripts/comandos.py",
     "scripts/base_osv.py",
     "scripts/inventario.py",

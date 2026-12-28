@@ -6,6 +6,14 @@ Prova é uma skill para o Codex e uma ferramenta de terminal que ajuda a respond
 
 [Experimentar](#experimente-sem-instalar) · [Instalar](#instale-no-codex) · [Guia dos comandos](prova/references/operacao.md) · [Contribuir](CONTRIBUTING.md)
 
+## Continuidade entre sessões · 1.4.0
+
+Você pode reunir as tarefas da API e da tela de um pedido mesmo quando elas estão em branches diferentes.
+
+> $prova Retome a entrega da exportação. O que já foi testado, o que mudou e o que falta para as partes funcionarem juntas?
+
+O Codex consulta a entrega, a decisão vigente, as notas e as revisões de cada tarefa. Se houver várias opções plausíveis, apresenta os nomes para escolher. Quando há várias frentes, separa os testes individuais do teste de integração. O [guia de operação](prova/references/operacao.md) mostra como criar uma entrega, vincular tarefas existentes e retomar pelo terminal.
+
 ## Experimente sem instalar
 
 Com Python 3.10 ou mais recente e Git no PATH, clone o projeto e rode a demonstração. No Linux e macOS, substitua `python` por `python3` se necessário.

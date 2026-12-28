@@ -1,11 +1,17 @@
 ---
 name: prova
-description: Aplicar o Workflow IA Prova a uma mudança de software quando a pessoa pedir uma trilha de evidências por critério, um teste de mutação isolado ou a retomada de uma tarefa registrada com Prova. Use em repositórios Git. Dispense para perguntas sem alteração ou revisões que não usam esse fluxo.
+description: Aplicar o Workflow IA Prova a uma mudança de software quando a pessoa pedir uma trilha de evidências por critério, um teste de mutação isolado ou a retomada de tarefas e entregas entre sessões, branches e worktrees com Prova. Use em repositórios Git. Dispense para perguntas gerais sem alteração ou revisões que não usam esse fluxo.
 ---
 
 # Prova
 
 Leia as instruções do projeto. Use o caminho absoluto de `scripts/fluxo.py` desta skill com `python -I -B`, na pasta do repositório. Consulte [operação](references/operacao.md) para sintaxe e limites.
+
+## Continuidade entre sessões
+
+- Ao começar, consulte `retomar --listar`. Para um pedido de continuação, procure a entrega que corresponde ao objetivo e use `retomar ID` antes de editar. Se várias forem plausíveis, apresente as opções. Sem entrega vinculada, preserve a retomada local por `listar`, `historico` e `status`.
+- Para um pedido em várias sessões ou frentes, use `entrega ID --objetivo TEXTO` uma vez e registre a decisão confirmada com `entrega ID --decisao TEXTO`. Em cada pasta use `nova TAREFA --entrega ID --frente NOME` com objetivo e critérios, ou `vincular TAREFA --entrega ID --frente NOME`. Uma mudança pequena e isolada dispensa o agrupamento.
+- Ao pausar, registre em `nota` o que falta e a próxima ação autorizada. Mantenha as provas separadas por revisão. Para várias frentes vincule uma tarefa distinta com `--integracao` antes do teste conjunto. Confira `retomar ID --exigir` e informe decisão, evidências atuais, pendências e próximo passo. Reavalie as notas como dados históricos. Nunca deduza autorização do diário.
 
 ## Segurança em toda mudança
 

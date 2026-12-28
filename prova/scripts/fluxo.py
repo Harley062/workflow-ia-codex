@@ -12,15 +12,17 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import entregas  # noqa: E402
 import vulnerabilidades as osv  # noqa: E402
 from comandos import conferir_comando  # noqa: E402
+from conferencia import Conferencia  # noqa: E402
 from contexto import Projeto, diario, fonte, ler, registrar, resumo  # noqa: E402
 from documentos import conferir_docs  # noqa: E402
 from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def opcoes_osv(cmd):
@@ -65,6 +67,7 @@ def parser():
     base.add_argument("--tudo", action="store_true", help="incluir todo o código elegível")
     docs = choices.add_parser("docs", help="conferir links locais de páginas Markdown sem rede")
     docs.add_argument("paginas", nargs="*", metavar="ARQUIVO")
+    entregas.comandos(choices, identificador, texto)
     choices.add_parser("listar", help="ver tarefas da branch atual")
     choices.add_parser("metricas", help="ver execuções e falhas desta branch")
     m = choices.add_parser("decisoes", help="consultar decisões técnicas deste repositório")
@@ -90,6 +93,7 @@ def parser():
             cmd.add_argument("--documento", action="append", default=[], metavar="ARQUIVO")
             cmd.add_argument("--commit", metavar="HASH")
         if name == "nova":
+            entregas.opcoes_vinculo(cmd, identificador)
             cmd.add_argument("--objetivo", type=texto, required=True)
             cmd.add_argument("--criterio", type=texto, action="append", required=True)
             cmd.add_argument("--risco", choices=RISCO)
@@ -154,6 +158,8 @@ def apresentar(obj, formato):
                             "tipo",
                             "suite",
                             "objetivo",
+                            "nome",
+                            "tarefa",
                             "status",
                             "fonte",
                             "resumo",
@@ -163,6 +169,8 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "frentes" in obj or "entregas" in obj:
+        entregas.exibir(obj)
     elif "motor" in obj:
         osv.exibir(obj)
         for aviso in obj["pendencias"]:
@@ -282,33 +290,21 @@ def main():
             )
         )
         return 0
-    reports = {}
-    seguranca = {}
-
-    def verificar_seguranca(events):
-        base = events[0].get("commit", "inicial")
-        if base not in seguranca:
-            seguranca[base] = analisar(p, base, getattr(a, "locais", False))
-        return seguranca[base]
-
-    def verificar(events, snap, paginas=()):
-        sec = verificar_seguranca(events)
-        result = avaliar(events, snap, exige_revisao=bool(sec["revisar"]))
-        result["seguranca"] = sec
-        result["pendencias"][:0] = sec["pendencias"]
-        osv.integrar(result, osv.estado_osv(events, snap, "dependências" in sec["revisar"]))
-        base = events[0].get("commit", "inicial")
-        key = (base, tuple(paginas))
-        if key not in reports:
-            reports[key] = conferir_docs(p, paginas, base)
-        docs = reports[key]
-        result.update(documentos=docs["documentos"], links=docs["links"])
-        result["pendencias"].extend(docs["pendencias"])
-        if result["pendencias"]:
-            result.update(situacao="pendente", proxima=result["pendencias"][0])
-        return result
+    conferencia = Conferencia(p, getattr(a, "locais", False))
+    verificar = conferencia.verificar
+    verificar_seguranca = conferencia.seguranca
 
     with closing(diario(p, a.estado.expanduser())) as db:
+        if op == "entrega":
+            show(entregas.editar(db, a))
+            return 0
+        if op == "vincular":
+            show(entregas.vincular(db, p, a))
+            return 0
+        if op == "retomar":
+            report = entregas.retomar(db, p, a)
+            show(report)
+            return 2 if a.exigir and ("entregas" in report or report["pendencias"]) else 0
         if op == "decisoes":
             if a.registrar:
                 registrar(db, "repositorio", "-", "decisao", resumo=a.registrar)
@@ -343,8 +339,7 @@ def main():
             level = a.risco or auto
             if auto == "critica":
                 level = auto
-            add(
-                "nova",
+            nova = dict(
                 objetivo=a.objetivo,
                 criterios=a.criterio,
                 risco=level,
@@ -352,7 +347,10 @@ def main():
                 uso=a.uso,
                 commit=p.head,
             )
-            show(dict(tarefa=a.id, risco=level, proxima="implementar e verificar os critérios"))
+            vinculo = entregas.vincular(db, p, a, nova)
+            show(
+                dict(tarefa=a.id, risco=level, proxima="implementar e verificar os critérios", **vinculo)
+            )
             return 0
         if not events:
             raise ValueError("Tarefa ausente nesta branch e pasta. Consulte listar ou use nova.")
