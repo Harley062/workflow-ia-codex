@@ -93,7 +93,10 @@ class FluxoPlano(test_fluxo.ProjetoBase):
             "--criterio",
             "Respeitar a página",
         ]
-        self.cmd(*plano)
+        anterior = self.cmd(*plano)["plano"]
+        for op in ([], ["--retirar", "api"], ["--pergunta", "Alterar a página?"]):
+            self.cmd("plano", "filtro", *op, "--criterio", "Texto sem frente", code=1)
+        self.assertEqual(self.cmd("plano", "filtro")["plano"], anterior)
         nova = ["nova", "api", "--entrega", "filtro", "--do-plano"]
         self.cmd("plano", "filtro", "--pergunta", "Qual página?")
         self.cmd(*nova, code=1)

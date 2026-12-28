@@ -65,7 +65,7 @@ def aplicar(e, item):
 
 
 def salvar(db, grupo, e, a):
-    if not a.frente and any((a.missao, a.responsavel, a.editar, a.ler, a.depende)):
+    if not a.frente and any((a.missao, a.responsavel, a.criterio, a.editar, a.ler, a.depende)):
         raise ValueError("Informe --frente com os dados da atribuição.")
     if not any((a.frente, a.pergunta, a.retirar)):
         return
