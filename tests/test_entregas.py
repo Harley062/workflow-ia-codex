@@ -172,6 +172,17 @@ class Entregas(test_fluxo.ProjetoBase):
             )
         atual = self.cmd("retomar", "--exigir")["frentes"][0]
         self.assertEqual(atual["aceite"], "desatualizada")
+        self.cmd("entrega", "pedido", "--decisao", "Mostrar o total na tela")
+        (self.repo / "tela.py").write_text("total = 2\n")
+        self.verificar()
+        codigo = self.cmd("status", "ex")["revisao"]["sha256"]
+        parecer = ["--codigo", codigo, "--fonte", "exemplo", "--resumo", "Cenário de teste"]
+        self.cmd("revisao", "ex", "aprovada", *parecer)
+        self.cmd("uso", "ex", "validado", *parecer)
+        self.assertEqual(self.cmd("retomar", "--exigir")["frentes"][0]["aceite"], "desatualizada")
+        self.cmd("aceite", "ex", "recusado", *parecer)
+        recusada = self.cmd("retomar", "--exigir", code=2)["frentes"][0]
+        self.assertEqual(recusada["aceite"], "recusado")
 
     def test_validacao_e_isolamento(self):
         self.cmd("entrega", "pedido", "--decisao", "senha: exemplo", code=2)

@@ -206,6 +206,16 @@ def pendente(f, motivo):
     f["situacao"] = "pendente"
 
 
+def verificar_tarefa(conferencia, events, foto):
+    """Um aceite positivo antigo não exige aceite novo para relatar evidência técnica."""
+    ultimo = next((i for i in reversed(events) if i["tipo"] == "aceite"), None)
+    if ultimo and ultimo["status"] == "aceito" and ultimo["foto"] != foto:
+        rel = conferencia.verificar([i for i in events if i["tipo"] != "aceite"], foto)
+        rel["aceite"] = rel["etapas"]["aceite"] = "desatualizada"
+        return rel
+    return conferencia.verificar(events, foto)
+
+
 def vigencia(f, entrega, events):
     """Uma prova anterior à decisão continua no histórico da tarefa, sem valer para o pedido novo."""
     conjunta = f["nome"] == INTEGRACAO
@@ -267,7 +277,7 @@ def avaliar_frente(db, v, e, p, projetos, cache, locais):
         if scope not in cache:
             cache[scope] = (Conferencia(outro), outro.snapshot(), alteracoes(outro))
         conferencia, foto, mudancas = cache[scope]
-        rel = conferencia.verificar(events, foto)
+        rel = verificar_tarefa(conferencia, events, foto)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
         f["pendencias"].append("não foi possível conferir a revisão. Consulte status na pasta de origem")
         return f
