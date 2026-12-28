@@ -21,6 +21,7 @@ FILES = (
     "scripts/conferencia.py",
     "scripts/entregas.py",
     "scripts/planejamento.py",
+    "scripts/aprendizado.py",
     "scripts/comandos.py",
     "scripts/base_osv.py",
     "scripts/inventario.py",

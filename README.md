@@ -12,6 +12,12 @@ Prova é uma skill para o Codex e uma ferramenta de terminal que ajuda a respond
 
 O plano sugere perguntas, identifica edições concorrentes e mostra quem depende de quem. A missão e os critérios de uma frente disponível podem virar uma tarefa com `--do-plano`. Consulte o [guia de operação](prova/references/operacao.md).
 
+## Práticas do projeto · 1.6.0
+
+> $prova Confira o comentário do PR sobre a busca. Se a hipótese se confirmar, proponha um teste que eu possa reaproveitar.
+
+Uma falha seguida do teste aprovado pode embasar uma prática local. Você escolhe a versão que quer reaproveitar. Pedidos relacionados passam a receber a sugestão no mesmo repositório.
+
 ## Continuidade entre sessões · 1.4.0
 
 Você pode reunir as tarefas da API e da tela de um pedido mesmo quando elas estão em branches diferentes.

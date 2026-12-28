@@ -6,6 +6,7 @@ from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
+import aprendizado
 import planejamento
 from conferencia import Conferencia
 from contexto import Projeto, anexar, digest, fonte, git, ler, resumo
@@ -398,6 +399,9 @@ def retomar(db, p, a):
         pendencias.append("vincule uma tarefa de integração com --integracao e teste o conjunto")
     if any(not atual(projetos[scope], dados[1]) for scope, dados in cache.items()):
         raise ValueError("Uma revisão mudou durante a consulta. Repita retomar.")
+    sugestoes = aprendizado.sugerir(
+        db, " ".join([e["objetivo"], e["decisao"] or "", *[f.get("objetivo", "") for f in frentes]])
+    )
     if db.execute("PRAGMA data_version").fetchone() != versao:
         raise ValueError("Outra sessão atualizou o diário durante a consulta. Repita retomar.")
     return dict(
@@ -406,6 +410,7 @@ def retomar(db, p, a):
         decisao=e["decisao"],
         arquivada=e["arquivada"],
         plano=plano,
+        sugestoes=sugestoes,
         frentes=frentes,
         integracao=integrada,
         situacao="pendente" if pendencias else "verificação local concluída",
@@ -425,6 +430,8 @@ def exibir(rel):
         if rel["decisao"]:
             print("Decisão vigente ·", rel["decisao"])
         planejamento.exibir(rel["plano"])
+        for sugestao in rel["sugestoes"]:
+            print("Prática sugerida ·", sugestao)
         grupo = rel["frentes"] + ([rel["integracao"]] if rel["integracao"] else [])
         for f in grupo:
             local = "nesta pasta" if f["atual"] else "contexto " + f["contexto"]

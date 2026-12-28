@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aprendizado  # noqa: E402
 import entregas  # noqa: E402
 import vulnerabilidades as osv  # noqa: E402
 from comandos import conferir_comando  # noqa: E402
@@ -22,7 +23,7 @@ from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 
 def opcoes_osv(cmd):
@@ -68,6 +69,7 @@ def parser():
     docs = choices.add_parser("docs", help="conferir links locais de páginas Markdown sem rede")
     docs.add_argument("paginas", nargs="*", metavar="ARQUIVO")
     entregas.comandos(choices, identificador, texto)
+    aprendizado.comandos(choices, identificador, texto)
     choices.add_parser("listar", help="ver tarefas da branch atual")
     choices.add_parser("metricas", help="ver execuções e falhas desta branch")
     m = choices.add_parser("decisoes", help="consultar decisões técnicas deste repositório")
@@ -170,6 +172,8 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "praticas" in obj or "aprendizado" in obj:
+        aprendizado.exibir(obj)
     elif "frentes" in obj or "entregas" in obj:
         entregas.exibir(obj)
     elif "motor" in obj:
@@ -296,6 +300,12 @@ def main():
     verificar_seguranca = conferencia.seguranca
 
     with closing(diario(p, a.estado.expanduser())) as db:
+        if op == "praticas":
+            show(dict(praticas=aprendizado.catalogo(db, a.tema, a.pendentes)))
+            return 0
+        if op == "pratica":
+            show(aprendizado.salvar(db, p, a))
+            return 0
         if op == "entrega":
             show(entregas.editar(db, a))
             return 0
@@ -351,7 +361,10 @@ def main():
                 uso=a.uso,
                 commit=p.head,
             )
+            sugestoes = aprendizado.sugerir(db, " ".join([a.objetivo, *a.criterio]))
             vinculo = entregas.vincular(db, p, a, nova)
+            if sugestoes:
+                vinculo["sugestoes"] = sugestoes
             show(
                 dict(tarefa=a.id, risco=level, proxima="implementar e verificar os critérios", **vinculo)
             )
