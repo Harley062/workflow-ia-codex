@@ -77,6 +77,49 @@ class Medidas(unittest.TestCase):
 
 
 class EntregaFinal(test_fluxo.ProjetoBase):
+    def iniciar_plano(self, *args):
+        self.cmd("entrega", "pedido", "--objetivo", "Ajustar a regra")
+        plano = [
+            "plano",
+            "pedido",
+            "--frente",
+            "dados",
+            "--responsavel",
+            "api",
+            "--missao",
+            "Corrigir regra",
+            "--criterio",
+            "Aceitar limite",
+        ]
+        self.cmd(*plano)
+        self.nova("--entrega", "pedido", "--frente", "dados", *args)
+        self.cmd("provar", "ex", "--", "python", "-m", "unittest")
+        return plano
+
+    def test_aguarda_nova_validacao_apos_mudar_decisao(self):
+        self.iniciar_plano("--risco", "critica", "--uso")
+        foto = self.cmd("status", "ex")["revisao"]["sha256"]
+        for etapa, valor in (("revisao", "aprovada"), ("uso", "validado")):
+            self.cmd(
+                etapa, "ex", valor, "--codigo", foto, "--fonte", "exemplo", "--resumo", "Teste local"
+            )
+        self.cmd("entrega", "pedido", "--decisao", "Incluir apenas resultados ativos")
+        self.cmd("provar", "ex", "--", "python", "-m", "unittest")
+        atual = self.cmd("painel")["painel"][0]
+        self.assertEqual(atual["fase"], "em revisão")
+        self.assertEqual(atual["disponiveis"], [])
+        self.assertEqual(len(atual["validacoes"]), 2)
+        self.assertEqual(self.cmd("retomar")["plano"]["disponiveis"], [])
+
+    def test_tarefa_aprovada_sem_cobrir_o_plano(self):
+        plano = self.iniciar_plano()
+        self.cmd(*plano, "--criterio", "Rejeitar valores negativos")
+        self.cmd("provar", "ex", "--", "python", "-m", "unittest")
+        atual = self.cmd("painel", "--rascunho")["painel"][0]
+        self.assertEqual(atual["verificadas"], [])
+        self.assertIn("faltam critérios", atual["rascunho"])
+        self.assertNotIn("verificação local concluída", atual["rascunho"])
+
     def test_painel_distingue_trabalho_revisao_e_recusa(self):
         self.cmd("entrega", "exemplo", "--objetivo", "Conferir o limite")
         self.cmd(

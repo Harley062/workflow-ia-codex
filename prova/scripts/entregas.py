@@ -274,9 +274,13 @@ def vigencia(f, entrega, events):
             f["aceite"] = "desatualizada"
         for cobertas in f["cobertura"].values():
             cobertas[:] = [suite for suite in cobertas if suite not in antigas]
-        exigidas = [nome for nome in antigas if nome != "aceite"]
-        if exigidas:
-            pendente(f, motivo + ". Reavalie as evidências anteriores · " + ", ".join(exigidas))
+        for nome in antigas:
+            if nome == "aceite" or nome in f["validacoes_pendentes"]:
+                continue
+            aviso = motivo + ". Reavalie as evidências anteriores · " + nome
+            if nome in ("revisao", "uso"):
+                f["validacoes_pendentes"][nome] = aviso
+            pendente(f, aviso)
     if conjunta:
         for i in range(1, len(f["criterios"]) + 1):
             if not any(k.startswith("teste/") for k in f["cobertura"].get(str(i), [])):
@@ -328,6 +332,7 @@ def avaliar_frente(db, v, e, p, projetos, cache, locais):
             for k in (
                 "revisao",
                 "pendencias",
+                "validacoes_pendentes",
                 "situacao",
                 "aceite",
                 "etapas",

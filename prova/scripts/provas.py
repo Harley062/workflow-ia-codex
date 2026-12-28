@@ -201,6 +201,7 @@ def avaliar(events, snap, exige_revisao=False):
     }
     required = [k for k in required if not any(x.split("/")[0] == k for x in last)]
     stages = {}
+    validacoes = {}
     for k in sorted([*required, *last], key=lambda k: list(ok).index(k.split("/")[0])):
         e = last.get(k)
         if not e:
@@ -212,6 +213,8 @@ def avaliar(events, snap, exige_revisao=False):
             pend.append(
                 f"{k} {e.get('status', 'sem resultado')} · {e.get('motivo', 'repetir ou revisar')}"
             )
+        if k in ("revisao", "uso") and (not e or stages.get(k) == "desatualizada"):
+            validacoes[k] = pend[-1]
         if e and k not in stages:
             stages[k] = e.get("status", "sem resultado")
     coverage = {}
@@ -232,6 +235,7 @@ def avaliar(events, snap, exige_revisao=False):
         risco=task["risco"],
         revisao=snap,
         pendencias=pend,
+        validacoes_pendentes=validacoes,
         etapas=stages,
         situacao="pendente" if pend else "verificação local concluída",
         proxima=pend[0] if pend else "apresentar evidências e limites ao responsável",

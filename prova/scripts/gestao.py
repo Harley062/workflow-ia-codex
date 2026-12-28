@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 from contexto import anexar, ler
 from entregas import GRUPO, estado, retomar
-from planejamento import aguarda_validacao
 
 CANAL = "PR"
 
@@ -197,6 +196,24 @@ def resumir_medida(m):
     )
 
 
+def quadro(r):
+    """Uma prova da tarefa só fecha a frente se o plano vigente também a considerar pronta."""
+    em_aberto = {x["nome"] for x in r["plano"]["atribuicoes"] if x["situacao"] != "verificada"}
+    grupo = r["frentes"] + ([r["integracao"]] if r["integracao"] else [])
+    if r["integracao"] and (em_aberto or not r["frentes"] or any(f["pendencias"] for f in r["frentes"])):
+        em_aberto.add(r["integracao"]["nome"])
+    verificadas = []
+    linhas = []
+    for f in grupo:
+        if not f["pendencias"]:
+            if f["nome"] in em_aberto:
+                f = dict(f, situacao="aguardando o plano da entrega")
+            else:
+                verificadas.append(f["nome"])
+        linhas.append(f)
+    return linhas, verificadas
+
+
 def sintetizar(db, p, id_, texto=False):
     serial = db.execute("PRAGMA data_version").fetchone()
     r = consultar(db, p, id_)
@@ -205,23 +222,20 @@ def sintetizar(db, p, id_, texto=False):
         raise ValueError("O diário mudou. Atualize o painel.")
     e = estado(eventos)
     m = comparar(eventos, e, r)
-    grupo = r["frentes"] + ([r["integracao"]] if r["integracao"] else [])
-    ok = [f["nome"] for f in grupo if not f["pendencias"]]
+    grupo, ok = quadro(r)
     decisoes = [e["pergunta"]] if e["pergunta"] else []
     terceiros = []
+    esperas = set()
     for f in grupo:
         if f.get("aceite") == "recusado":
             decisoes.append(f["nome"] + " · aceite recusado. Reavalie o escopo com o responsável")
-        for etapa in ("revisao", "uso"):
-            if (
-                etapa + " pendente" in f["pendencias"]
-                or f.get("etapas", {}).get(etapa) == "desatualizada"
-            ):
-                terceiros.append(
-                    f["nome"]
-                    + " · "
-                    + ("revisão independente" if etapa == "revisao" else "validação de uso")
-                )
+        for etapa, motivo in f.get("validacoes_pendentes", {}).items():
+            esperas.add(f["nome"] + " · " + motivo)
+            terceiros.append(
+                f["nome"]
+                + " · "
+                + ("revisão independente" if etapa == "revisao" else "validação de uso")
+            )
     if e["arquivada"]:
         fase = "arquivada"
     elif decisoes:
@@ -229,11 +243,7 @@ def sintetizar(db, p, id_, texto=False):
     elif not grupo:
         fase = "planejamento"
     elif r["pendencias"]:
-        fase = (
-            "em revisão"
-            if terceiros and all(aguarda_validacao(p.partition(" · ")[2]) for p in r["pendencias"])
-            else "em andamento"
-        )
+        fase = "em revisão" if set(r["pendencias"]).issubset(esperas) else "em andamento"
     elif m.get("atingiu") is False:
         fase = "meta não atingida"
     elif m.get("atingiu") is True:
