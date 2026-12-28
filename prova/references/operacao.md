@@ -12,10 +12,15 @@ python -I -B $fluxo listar
 
 Opções globais antes do comando. Use `--projeto PASTA` para outra raiz, `--json` para saída estruturada, `--estado PASTA` para um diário isolado fora do Git. O diagnóstico é local e não grava no repositório.
 
+## Segurança antes dos testes
+
+Consulte [segurança](seguranca.md) para ver as formas aceitas pelo executor, os limites da triagem e a configuração opcional de comandos diretos no Codex. Rode `seguranca` para alterações locais ou `seguranca ID` para a base da tarefa. Veja os nomes das fontes elegíveis só em terminal privado com `--locais`. Resolva bloqueios antes de rodar as provas.
+
 ## Exemplo fictício de regra de limite
 
 ```powershell
 python -I -B $fluxo nova limite --objetivo "Aceitar a quantidade disponível" --criterio "Igual ao limite passa e acima falha" --risco normal --mutacao
+python -I -B $fluxo seguranca limite
 python -I -B $fluxo provar limite --suite unidade -- python -m unittest discover -s tests
 python -I -B $fluxo mutar limite --alvo regra.py --linha 2 --antes '<=' --depois '<' --arquivo caso.py --espera LIMITE -- python caso.py
 python -I -B $fluxo status limite
@@ -28,7 +33,7 @@ Em `regra.py` a linha 2 deve conter uma única ocorrência do operador. O teste 
 ## Comandos e decisões
 
 - `nova ID --objetivo TEXTO --criterio TEXTO` aceita repetir o critério. ID em minúsculas, dígitos e hífens. Use `--risco rapida|normal|critica`, `--mutacao` e `--uso` conforme necessário. Para aumentar risco use `elevar ID critica --resumo MOTIVO`.
-- `provar ID --tipo checagem -- git diff --check` valida uma checagem simples. Só a trilha rápida pode terminar apenas com checagem. Quando houver vários critérios, indique os números cobertos pela suíte com `--cobre 1 --cobre 2` antes de `--`. O vínculo é declarado e precisa de revisão. Para testes, o padrão exige código zero e resumo positivo reconhecido, como unittest, pytest, Node test, Jest, Vitest, PHPUnit ou dotnet em inglês. Resultado ambíguo pede inspeção. Use nomes diferentes em `--suite` para verificações distintas. Repita o mesmo nome ao corrigir a suíte. `--tempo` vale de 1 a 7200 segundos por execução e o padrão é 300. Arquivos .bat e .cmd são recusados no Windows. Use o executável real, como node.
+- `provar ID --tipo checagem -- git diff --check` valida uma checagem simples. Só a trilha rápida pode terminar apenas com checagem. Quando houver vários critérios, indique os números cobertos pela suíte com `--cobre 1 --cobre 2` antes de `--`. O vínculo é declarado e precisa de revisão. Para testes, o padrão exige código zero e resumo positivo reconhecido, como unittest, pytest, Node test, Jest ou Vitest em inglês. Reconhecer um formato de saída não libera seu comando. Resultado ambíguo pede inspeção. Use nomes diferentes em `--suite` para verificações distintas. Repita o mesmo nome ao corrigir a suíte. `--tempo` vale de 1 a 7200 segundos por execução e o padrão é 300. Arquivos .bat e .cmd são recusados no Windows. Use o executável real, como node.
 - `revisao ID aprovada|ajustes`, `uso ID validado|reprovado` e `aceite ID aceito|recusado` exigem `--codigo HASH --fonte REFERENCIA --resumo TEXTO`. Obtenha o prefixo atual em `status`, confirme com a revisão efetivamente avaliada e use referência técnica sem dados pessoais. O registro é declaratório. Aceite humano não é necessário para relatar uma prova técnica, nem implica autorização operacional.
 - `nota ID --resumo TEXTO` registra pendências e próximas ações. `decisoes --registrar TEXTO` registra uma decisão técnica confirmada para este repositório. Para substituir uma orientação, identifique a anterior no novo registro. `metricas` resume tentativas e duração da branch. Interprete com a cobertura de testes e a avaliação de uso.
 - `conferir ID` retorna 0 para critérios mecânicos satisfeitos, 2 para pendências e 1 em falhas operacionais. `status` permite consultar pendências sem código 2. Use `conferir ID --commit HASH --referencia arquivo.py:12` para validar o HEAD e a existência de linhas citadas. Repita `--referencia` para outros arquivos. Confira os critérios de negócio separadamente. O histórico mantém os eventos antigos após mudanças.
@@ -52,6 +57,6 @@ python -I -B $fluxo docs README.md "docs/primeiros passos.md"
 
 ## Limites
 
-A impressão cobre HEAD e conteúdo local das fontes, testes, documentos e manifestos elegíveis conhecidos pelo Git, inclusive arquivos novos não ignorados. O filtro está em `scripts/contexto.py`. Revise separadamente arquivos ignorados, dados, binários, configurações privadas, submódulos e formatos fora do filtro. Uma edição desfeita entre leituras pode passar despercebida. Repetir a prova na revisão final. O diário não guarda o comando ou sua saída bruta, apenas resumos, códigos e hashes. Para diagnosticar falha, obtenha a saída sanitizada no ambiente isolado do projeto.
+A impressão cobre HEAD, índice do Git e conteúdo local das fontes, testes, documentos e manifestos elegíveis conhecidos pelo Git, inclusive arquivos novos não ignorados. O filtro está em `scripts/contexto.py`. Revise separadamente arquivos ignorados, dados, binários, configurações privadas, submódulos e formatos fora do filtro. Uma edição desfeita entre leituras pode passar despercebida. Repetir a prova na revisão final. O diário não guarda o comando ou sua saída bruta, apenas resumos, códigos e hashes. Para diagnosticar falha, obtenha a saída sanitizada no ambiente isolado do projeto.
 
-Este executor reduz variáveis herdadas e usa uma pasta de usuário temporária. Ele **não é uma sandbox**. O comando de prova roda no repositório e pode carregar configurações locais, acessar rede e alterar arquivos. Inspecione antes e siga o isolamento previsto pelo projeto. Não use comandos produtivos, arquivos privados ou serviços reais. Não considere o reconhecimento textual ou o diário local uma assinatura confiável. As instruções do Codex e a CLI orientam o trabalho, sem interceptar comandos executados fora delas.
+Este executor reduz variáveis herdadas e usa uma pasta de usuário temporária. Ele **não é uma sandbox**. O comando de prova roda no repositório e pode carregar configurações locais, acessar rede e alterar arquivos. Inspecione antes e siga o isolamento previsto pelo projeto. Não use comandos produtivos, arquivos privados ou serviços reais. Não considere o reconhecimento textual ou o diário local uma assinatura confiável. O hook opcional cobre somente comandos e patches suportados no escopo selecionado após revisão pelo usuário.

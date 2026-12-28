@@ -310,7 +310,8 @@ class ProjetoTeste(unittest.TestCase):
         self.cmd("conferir", "ex", "--commit", "f00a888", code=2)
         self.cmd("conferir", "ex", "--referencia", "../app/regra.py:2", code=2)
         code = "from pathlib import Path; Path('outro.py').write_text('pass'); print('aviso-privado')"
-        r = self.cmd("provar", "ex", "--tipo", "checagem", "--", sys.executable, "-c", code, code=2)
+        (self.repo / "teste.py").write_text(code)
+        r = self.cmd("provar", "ex", "--tipo", "checagem", "--", sys.executable, "teste.py", code=2)
         self.assertEqual(r["status"], "inconclusiva")
         self.cmd("conferir", "ex", code=2)
         self.assertNotIn("aviso-privado", str(self.cmd("historico", "ex")))
@@ -318,7 +319,20 @@ class ProjetoTeste(unittest.TestCase):
 
     def test_suites(self):
         self.nova()
-        self.cmd("provar", "ex", "--suite", "integracao", "--", sys.executable, "-c", "pass", code=2)
+        self.cmd(
+            "provar",
+            "ex",
+            "--suite",
+            "integracao",
+            "--",
+            sys.executable,
+            "-m",
+            "unittest",
+            "discover",
+            "-p",
+            "vazio.py",
+            code=2,
+        )
         self.cmd("provar", "ex", "--suite", "unidade", "--", sys.executable, "-m", "unittest")
         self.assertIn("integracao", self.cmd("conferir", "ex", code=2)["proxima"])
         self.cmd("provar", "ex", "--suite", "integracao", "--", sys.executable, "-m", "unittest")
@@ -338,6 +352,192 @@ class ProjetoTeste(unittest.TestCase):
         self.nova()
         self.git("remote", "set-url", "origin", "https://example.invalid/equipe/distinto.git")
         self.assertEqual(self.cmd("listar"), [])
+
+    def test_seguranca_sem_diario(self):
+        for name in (".env.local", "cofre.pfx", "id_rsa", "credenciais.json"):
+            (self.repo / name).write_bytes(b"\xff\x00")
+        report = self.cmd("seguranca", code=2)
+        self.assertEqual(len(report["pendencias"]), 4)
+        self.assertEqual(report["verificados"], 3)
+        self.assertNotIn("cofre", str(report))
+        self.assertFalse(self.data.exists())
+
+    def test_segredo_interrompe_antes_da_execucao(self):
+        self.nova()
+        self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
+        marker = self.repo / "executou.txt"
+        case = self.repo / "test_regra.py"
+        case.write_text(case.read_text() + "\nfrom pathlib import Path\nPath('executou.txt').touch()\n")
+        self.assertFalse(marker.exists())
+        private = "NAO_EXIBIR_O_VALOR"
+        (self.repo / "local.py").write_text("api_" + "key = '" + private + "'\n")
+        result = self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest", code=2)
+        self.assertEqual(result["status"], "bloqueada")
+        self.assertFalse(marker.exists())
+        out = self.cmd("conferir", "ex", code=2)
+        self.assertEqual(out["etapas"]["teste/principal"], "bloqueada")
+        self.assertIn("credencial", out["proxima"])
+        self.assertNotIn(private, str(out) + str(result) + str(self.cmd("historico", "ex")))
+        self.assertNotIn(private.encode(), next(self.data.rglob("*.sqlite3")).read_bytes())
+
+    def test_comando_recusado_invalida_prova_da_mesma_suite(self):
+        self.nova()
+        self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
+        self.cmd("conferir", "ex")
+        code = "from pathlib import Path; Path('sentinela.txt').touch()"
+        r = self.cmd("provar", "ex", "--", sys.executable, "-c", code, code=2)
+        self.assertEqual(r["status"], "bloqueada")
+        self.assertFalse((self.repo / "sentinela.txt").exists())
+        self.assertNotIn("sentinela", str(r) + str(self.cmd("historico", "ex")))
+        self.assertIn("bloqueada", self.cmd("conferir", "ex", code=2)["proxima"])
+        r = self.cmd(
+            "mutar",
+            "ex",
+            "--alvo",
+            "regra.py",
+            "--linha",
+            "2",
+            "--antes",
+            "<=",
+            "--depois",
+            "<",
+            "--espera",
+            "LIMITE",
+            "--",
+            "git",
+            "push",
+            code=2,
+        )
+        self.assertEqual(r["status"], "bloqueada")
+
+    def test_versao_preparada_diverge_do_disco(self):
+        self.nova()
+        f = self.repo / "opcoes.py"
+        f.write_text('valor = "' + "gh" + "p_" + "X" * 35 + '"')
+        self.git("add", "opcoes.py")
+        f.write_text("valor = None")
+        r = self.cmd("seguranca", "ex", code=2)
+        self.assertIn("índice", str(r["pendencias"]))
+        self.assertNotIn("XXXX", str(r))
+        self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest", code=2)
+        self.git("add", "opcoes.py")
+        self.cmd("seguranca", "ex")
+        self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
+        self.cmd("conferir", "ex")
+        self.git("add", "regra.py")
+        self.assertIn("outra revisão", self.cmd("conferir", "ex", code=2)["proxima"])
+
+    def test_critica_automatica_e_parecer_vencido(self):
+        self.nova("--risco", "rapida")
+        f = self.repo / "requirements-dev.txt"
+        f.write_text("ficticio==1.0\n")
+        r = self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
+        state = self.cmd("conferir", "ex", code=2)
+        self.assertEqual(state["risco"], "critica")
+        self.assertIn("dependências", state["seguranca"]["revisar"])
+        self.assertEqual(state["pendencias"], ["revisao pendente"])
+        self.cmd(
+            "revisao",
+            "ex",
+            "aprovada",
+            "--codigo",
+            r["codigo"],
+            "--fonte",
+            "Teste local",
+            "--resumo",
+            "Parecer fictício",
+        )
+        self.cmd("conferir", "ex")
+        f.write_text("ficticio==2.0\n")
+        self.assertEqual(self.cmd("status", "ex")["etapas"]["revisao"], "desatualizada")
+        self.cmd("conferir", "ex", code=2)
+
+    def test_base_e_alteracoes_commitadas(self):
+        def commit():
+            self.git("add", "-A")
+            self.git(
+                "-c",
+                "user.name=Teste",
+                "-c",
+                "user.email=teste@example.invalid",
+                "commit",
+                "-qm",
+                "teste",
+            )
+
+        commit()
+        self.nova("--risco", "rapida")
+        base = self.cmd("diagnostico")["commit"]
+        (self.repo / "auth.ts").write_text("export const active = false")
+        (self.repo / ".gitlab-ci.yml").write_text("stages: []\n")
+        (self.repo / "regra.py").write_text("valor = " + "eval" + "(texto)")
+        commit()
+        self.assertEqual(self.cmd("seguranca")["verificados"], 0)
+        report = self.cmd("seguranca", "ex")
+        self.assertEqual(report, self.cmd("seguranca", "--base", base))
+        self.assertEqual(
+            set(report["revisar"]),
+            {"controle de acesso", "publicação e automação", "execução de código"},
+        )
+        self.assertEqual(self.cmd("listar")[0]["risco"], "critica")
+        self.cmd("seguranca", "--base", "-HEAD", code=2)
+        self.cmd("seguranca", "--base", "f" * 40, code=1)
+        self.cmd("seguranca", "ex", "--base", base, code=1)
+
+    def test_credencial_no_commit_mas_corrigida_no_disco(self):
+        self.nova()
+        f = self.repo / "config.py"
+        f.write_text("client_sec" + "ret = 'VALOR_FICTICIO'")
+        self.git("add", "-A")
+        self.git(
+            "-c", "user.name=Teste", "-c", "user.email=teste@example.invalid", "commit", "-qm", "teste"
+        )
+        f.write_text("pass")
+        self.git("add", "-A")
+        report = self.cmd("seguranca", "ex", code=2)
+        self.assertIn("HEAD", str(report["pendencias"]))
+        self.assertNotIn("VALOR_FICTICIO", str(report))
+
+    def test_geracao_de_arquivo_sensivel_invalida_execucao(self):
+        self.nova()
+        case = self.repo / "test_regra.py"
+        case.write_text(case.read_text() + "\nfrom pathlib import Path\nPath('nova.pem').touch()\n")
+        result = self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest", code=2)
+        self.assertEqual(result["status"], "inconclusiva")
+        state = self.cmd("conferir", "ex", code=2)
+        self.assertIn("nome sensível", state["proxima"])
+
+    def test_bloqueio_nao_pode_ser_resolvido_por_parecer(self):
+        self.nova()
+        (self.repo / "config.py").write_text("senha" + " = 'VALOR_FICTICIO'\\n")
+        state = self.cmd("status", "ex")
+        codigo = state["revisao"]["sha256"][:12]
+        self.cmd(
+            "revisao",
+            "ex",
+            "aprovada",
+            "--codigo",
+            codigo,
+            "--fonte",
+            "Teste",
+            "--resumo",
+            "Teste sintético",
+            code=1,
+        )
+        self.assertNotIn("aprovada", str(self.cmd("historico", "ex")))
+        self.assertNotIn("config.py", str(self.cmd("seguranca", "ex", code=2)))
+        details = self.cmd("seguranca", "ex", "--locais", code=2)
+        self.assertIn("config.py", str(details["locais"]))
+        self.assertNotIn("VALOR_FICTICIO", str(details))
+
+    def test_recusa_vinculo_fisico_antes_de_ler(self):
+        path = self.home / "externo"
+        path.write_text("pass")
+        (self.repo / "alias.py").hardlink_to(path)
+        report = self.cmd("seguranca", code=2)
+        self.assertIn("indisponível", str(report["pendencias"]))
+        self.nova()
+        self.cmd("status", "ex", code=1)
 
     def test_instalacao(self):
         target = self.home / "codex"

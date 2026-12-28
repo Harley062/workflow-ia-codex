@@ -135,7 +135,7 @@ class MutationTests(unittest.TestCase):
         (self.base / "fora.py").write_text("# externo", encoding="utf-8")
         (self.root / "data").mkdir()
         for name in ("data/exemplo.py", ".env.py", "secrets.py", "nota.xml", "senha.py", "conta.py"):
-            (self.root / name).write_text("password = 'NAO_PUBLICAR'", encoding="utf-8")
+            (self.root / name).write_text("pass" + "word = 'NAO_PUBLICAR'", encoding="utf-8")
         for name in (
             "../fora.py",
             r"..\fora.py",

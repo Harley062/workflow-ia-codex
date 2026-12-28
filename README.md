@@ -59,11 +59,30 @@ O comando `conferir` retorna 2 se houver pendências. Saída zero em uma suíte 
 
 A ferramenta funciona também [direto no terminal](prova/references/operacao.md). Não há pacotes Python obrigatórios. A mutação aceita testes diretos em Python e Node.js com fontes explícitas em cópias temporárias.
 
+## Segurança · 1.2.0
+
+Os comandos `provar` e `mutar` agora recusam programas e argumentos fora das formas previstas para testes. A triagem local examina alterações do disco, do índice e do commit atual em relação à base da tarefa. Indícios de credenciais impedem a execução e a conclusão. Mudanças sensíveis, como acesso, dependências e publicação, exigem teste e revisão independente da versão atual. Acrescentar arquivos ao índice pode vencer provas anteriores.
+
+```powershell
+python -I -B prova/scripts/fluxo.py seguranca
+python -I -B prova/scripts/fluxo.py seguranca --tudo
+```
+
+Use o primeiro comando para alterações locais e o segundo para a árvore elegível inteira. Dentro de uma tarefa use `seguranca ID` e depois `conferir ID`. A ferramenta não consulta bases de vulnerabilidades nem garante isolamento. Consulte [segurança](prova/references/seguranca.md) para interpretar os alertas, conferir casos negados e identificar o que exige revisão manual.
+
+Para proteger também comandos diretos do Codex, configure o hook opcional no perfil. Troque a pasta do exemplo pela raiz de um projeto Git. Repita `--projeto` para incluir outros remotos.
+
+```powershell
+python -I -B configurar_hook.py --projeto "../meu-app"
+```
+
+Revise a configuração em **Configurações → Hooks** ou `/hooks`. O Codex aguarda a sua confiança antes de executar o hook. Ele avalia comandos e patches em sessões dentro da seleção e nunca aprova uma ação. Para remover só esse registro, use `python -I -B configurar_hook.py --remover`. A instalação e a remoção da skill são independentes.
+
 ## Referências e documentação · 1.1.0
 
-O relatório aceita linhas e intervalos, inclusive em arquivos com espaços e acentos. Uma citação como ~tela inicial/ação.ts:2-8~ só passa se o arquivo tiver todo o trecho. Se alguém renomear o arquivo, a conferência aponta o caminho antigo e segue verificando as outras referências.
+O relatório aceita linhas e intervalos, inclusive em arquivos com espaços e acentos. Uma citação como `tela inicial/ação.ts:2-8` só passa se o arquivo tiver todo o trecho. Se alguém renomear o arquivo, a conferência aponta o caminho antigo e segue verificando as outras referências.
 
-~conferir~ também verifica links locais nas páginas Markdown alteradas desde a base da tarefa. Para conferir todas as páginas, use ~docs~. A leitura ignora exemplos de código nos formatos descritos no [guia de operação](prova/references/operacao.md), não abre links externos e não edita os documentos.
+`conferir` também verifica links locais nas páginas Markdown alteradas desde a base da tarefa. Para conferir todas as páginas, use `docs`. A leitura ignora exemplos de código nos formatos descritos no [guia de operação](prova/references/operacao.md), não abre links externos e não edita os documentos.
 
 ## Privacidade e limites
 

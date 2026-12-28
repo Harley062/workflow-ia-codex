@@ -7,7 +7,7 @@ import stat
 from pathlib import Path
 from urllib.parse import unquote
 
-from contexto import fonte, git
+from contexto import fonte, git, ler_fonte, local
 
 CERCA = re.compile(r"^ {0,3}([~]{3,}|[\x60]{3,})(.*)$")
 TRECHO = re.compile(r"(?<!\x60)(\x60+)(?!\x60).*?(?<!\x60)\1(?!\x60)")
@@ -77,21 +77,6 @@ def alterados(proj, base):
     return {os.fsdecode(x) for x in data.split(b"\0") if x}
 
 
-def local(root, name):
-    # Confere cada componente antes de entrar nele, sem seguir links ou junções.
-    p = root
-    info = root.lstat()
-    for part in Path(name).parts:
-        p = p / part
-        info = p.lstat()
-        if (
-            stat.S_ISLNK(info.st_mode)
-            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            raise OSError("Caminho redirecionado")
-    return info
-
-
 def conferir_docs(proj, explicit=(), base=None):
     files = set(proj.paths())
     docs = {n for n in files if n.lower().endswith((".md", ".mdx")) and fonte(n)}
@@ -108,13 +93,8 @@ def conferir_docs(proj, explicit=(), base=None):
     count = checked = 0
     directories = None
     for page in sorted(pages):
-        p = proj.root / page
         try:
-            info = local(proj.root, page)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 32 * 1024 * 1024:
-                errors.append(f"{page} · documento indisponível ou fora do limite")
-                continue
-            text = p.read_text(encoding="utf-8-sig")
+            text = ler_fonte(proj.root, page)[1].decode("utf-8-sig")
         except FileNotFoundError:
             if page in wanted:
                 errors.append(f"{page} · página não encontrada")

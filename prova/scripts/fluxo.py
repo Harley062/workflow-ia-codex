@@ -12,11 +12,14 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from comandos import conferir_comando  # noqa: E402
 from contexto import Projeto, diario, fonte, ler, registrar, resumo  # noqa: E402
 from documentos import conferir_docs  # noqa: E402
 from provas import RISCO, avaliar, risco, rodar  # noqa: E402
+from seguranca import analisar  # noqa: E402
+from sinais import credencial  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def texto(value):
@@ -34,6 +37,14 @@ def parser():
     p.add_argument("--json", action="store_true")
     choices = p.add_subparsers(dest="acao", required=True)
     choices.add_parser("diagnostico", help="consultar cobertura e instruções sem escrever")
+    sec = choices.add_parser("seguranca", help="conferir indícios de credenciais e pontos de revisão")
+    sec.add_argument("id", type=identificador, nargs="?")
+    sec.add_argument(
+        "--locais", action="store_true", help="mostrar nomes relativos das fontes elegíveis no terminal"
+    )
+    base = sec.add_mutually_exclusive_group()
+    base.add_argument("--base", metavar="HASH", help="comparar com este commit local")
+    base.add_argument("--tudo", action="store_true", help="incluir todo o código elegível")
     docs = choices.add_parser("docs", help="conferir links locais de páginas Markdown sem rede")
     docs.add_argument("paginas", nargs="*", metavar="ARQUIVO")
     choices.add_parser("listar", help="ver tarefas da branch atual")
@@ -131,6 +142,20 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "verificados" in obj:
+        print(
+            f"Segurança · {obj['caminhos']} caminho(s), {obj['verificados']} arquivo(s) verificado(s), {obj['fora_da_cobertura']} fora da cobertura"
+        )
+        for detalhe in obj.get("locais", []):
+            print(detalhe)
+        for item in obj["pendencias"]:
+            print("Bloqueio ·", item)
+        for item in obj["detalhes"]:
+            print("Revisar ·", item)
+        if obj["revisar"]:
+            print("Revisão independente ·", ", ".join(obj["revisar"]))
+        if not obj["pendencias"]:
+            print("Sem bloqueios automáticos no escopo analisado.")
     elif "situacao" in obj:
         print(f"{obj['id']} · {obj['risco']} · {obj['situacao']} · {obj['revisao']['sha256'][:12]}")
         print(obj["objetivo"])
@@ -142,6 +167,12 @@ def apresentar(obj, formato):
                 print(f"{k} · {v}")
         if "documentos" in obj:
             print(f"Documentação · {obj['documentos']} página(s), {obj['links']} link(s) local(is)")
+        report = obj["seguranca"]
+        print(
+            f"Segurança · {report['verificados']} arquivo(s) verificado(s), {report['fora_da_cobertura']} fora da cobertura"
+        )
+        if report["revisar"]:
+            print("Revisão independente ·", ", ".join(report["revisar"]))
         print("Aceite humano ·", obj["aceite"])
         if obj["nota"]:
             print("Última nota ·", obj["nota"])
@@ -169,6 +200,17 @@ def main():
     def show(obj):
         apresentar(obj, a.json)
 
+    if op == "seguranca":
+        if a.id and (a.base is not None or a.tudo):
+            raise ValueError(
+                "A tarefa sempre usa a própria base. Para uma análise separada, omita o ID."
+            )
+        if not a.id:
+            if a.base is not None and not re.fullmatch("[0-9a-f]{7,64}", a.base):
+                raise ValueError("Informe o hash de um commit local.")
+            report = analisar(p, "inicial" if a.tudo else (a.base or p.head), a.locais)
+            show(report)
+            return 2 if report["pendencias"] else 0
     if op == "docs":
         report = conferir_docs(p, a.paginas)
         show(report)
@@ -210,9 +252,19 @@ def main():
         )
         return 0
     reports = {}
+    seguranca = {}
+
+    def verificar_seguranca(events):
+        base = events[0].get("commit", "inicial")
+        if base not in seguranca:
+            seguranca[base] = analisar(p, base, getattr(a, "locais", False))
+        return seguranca[base]
 
     def verificar(events, snap, paginas=()):
-        result = avaliar(events, snap)
+        sec = verificar_seguranca(events)
+        result = avaliar(events, snap, exige_revisao=bool(sec["revisar"]))
+        result["seguranca"] = sec
+        result["pendencias"][:0] = sec["pendencias"]
         base = events[0].get("commit", "inicial")
         key = (base, tuple(paginas))
         if key not in reports:
@@ -272,6 +324,10 @@ def main():
             return 0
         if not events:
             raise ValueError("Tarefa ausente nesta branch e pasta. Consulte listar ou use nova.")
+        if op == "seguranca":
+            report = verificar_seguranca(events)
+            show(report)
+            return 2 if report["pendencias"] else 0
         if op == "historico":
             show(events)
             return 0
@@ -298,11 +354,26 @@ def main():
                         "Associe esta suíte aos critérios com --cobre 1 --cobre 2, conforme o caso."
                     )
             run = add("inicio", etapa=etapa, suite=a.suite, foto=snap)
-            result = rodar(p, a, snap)
+            motivo = conferir_comando(a.comando, etapa)
+            if not motivo and any(credencial(arg) for arg in a.comando):
+                motivo = "Retire as credenciais do comando."
+            if not motivo and verificar_seguranca(events)["pendencias"]:
+                motivo = "Resolva as pendências de segurança antes da execução."
+            if motivo:
+                result = dict(status="bloqueada", motivo=motivo)
+            else:
+                result = rodar(p, a, snap)
             add(etapa, foto=snap, suite=a.suite, inicio=run, cobre=covered, **result)
             show(dict(etapa=etapa, codigo=snap["sha256"][:12], **result))
             return 0 if result["status"] in ("passou", "detectada") else 2
         if op in ("revisao", "uso", "aceite"):
+            if (
+                a.status in ("aprovada", "validado", "aceito")
+                and verificar_seguranca(events)["pendencias"]
+            ):
+                raise ValueError(
+                    "Resolva as pendências de segurança antes de registrar um resultado positivo."
+                )
             if not re.fullmatch("[0-9a-f]{12,64}", a.codigo) or not snap["sha256"].startswith(a.codigo):
                 raise ValueError("O parecer não corresponde à revisão atual.")
             add(op, foto=snap, status=a.status, fonte=a.fonte, resumo=a.resumo)

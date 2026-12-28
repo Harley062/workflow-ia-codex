@@ -15,7 +15,7 @@ RISCO = ("rapida", "normal", "critica")
 
 def risco(texto):
     if re.search(
-        r"\b(saldo|estoque|pagamento\w*|financ\w*|dinheiro|fatura\w*|autentica\w*|login|permiss\w*|tenant\w*|lgpd|dados pessoais|produ[cç][aã]o|deploy|migr\w*|exclu\w*|apagar|credencia\w*|seguran[cç]a|webhook\w*|certificado\w*)\b",
+        r"\b(saldo|estoque|pagamento\w*|financ\w*|dinheiro|fatura\w*|autentica\w*|login|permiss\w*|tenant\w*|lgpd|dados pessoais|produ[cç][aã]o|deploy|migr\w*|exclu\w*|apagar|credencia\w*|vulnerabili\w*|depend[eê]ncias?|autoriza\w*|seguran[cç]a|webhook\w*|certificado\w*)\b",
         texto,
         re.I,
     ):
@@ -76,6 +76,7 @@ def ambiente(tmp):
         PYTHONUTF8="1",
         PYTHONDONTWRITEBYTECODE="1",
         PYTHONNOUSERSITE="1",
+        PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
         NODE_ENV="test",
         NO_COLOR="1",
         CI="1",
@@ -162,8 +163,10 @@ def rodar(proj, args, snap):
     return result
 
 
-def avaliar(events, snap):
+def avaliar(events, snap, exige_revisao=False):
     task = events[0]
+    if exige_revisao:
+        task = {**task, "risco": "critica"}
     pend = []
     last = {}
     # Um evento iniciado e interrompido também invalida o resultado anterior.

@@ -4,30 +4,114 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import subprocess
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
+
+from sinais import credencial, protegido, temas
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def git(folder, *args, optional=False):
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-    env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
+@lru_cache(maxsize=1)
+def git_local(path):
+    dirs = (Path(p.strip('"')) for p in path.split(os.pathsep))
+    binary = next(
+        (
+            found
+            for d in dirs
+            if d.is_absolute()
+            and (found := shutil.which(str(d / ("git.exe" if os.name == "nt" else "git"))))
+        ),
+        None,
+    )
+    if not binary:
+        raise ValueError("Git indisponível no caminho de executáveis.")
+    return binary
+
+
+def git(folder, *args, optional=False, entrada=None):
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper()
+        in {
+            "PATH",
+            "PATHEXT",
+            "SYSTEMROOT",
+            "WINDIR",
+            "SYSTEMDRIVE",
+            "HOME",
+            "USERPROFILE",
+            "LANG",
+            "LC_ALL",
+            "TMP",
+            "TEMP",
+            "TMPDIR",
+            "XDG_CONFIG_HOME",
+            "APPDATA",
+            "LOCALAPPDATA",
+        }
+    }
+    binary = git_local(env.get("PATH", os.defpath))
+    env.update(
+        GIT_OPTIONAL_LOCKS="0",
+        GIT_TERMINAL_PROMPT="0",
+        GIT_NO_LAZY_FETCH="1",
+        GIT_NO_REPLACE_OBJECTS="1",
+    )
     r = subprocess.run(
-        ["git", "-c", "core.fsmonitor=false", "-C", str(folder), *args],
+        [binary, "-c", "core.fsmonitor=false", "-C", str(folder), *args],
         capture_output=True,
         env=env,
         timeout=45,
-        stdin=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL if entrada is None else None,
+        input=entrada,
     )
     if r.returncode and not optional:
         raise ValueError("Use uma pasta Git local acessível. Não foi possível consultar o repositório.")
-    return r.stdout.rstrip(b"\r\n") if not r.returncode else b""
+    if r.returncode:
+        return b""
+    return r.stdout if entrada is not None else r.stdout.rstrip(b"\r\n")
+
+
+def local(root, name):
+    # Confere cada componente antes de entrar nele, sem seguir links ou junções.
+    p = root
+    info = root.lstat()
+    if Path(name).anchor or ".." in Path(name).parts:
+        raise OSError("Caminho fora da raiz.")
+    for part in Path(name).parts:
+        p = p / part
+        info = p.lstat()
+        if (
+            stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise OSError("Caminho redirecionado")
+    return info
+
+
+LIMITE = 32 * 1024 * 1024
+
+
+def ler_fonte(root, name):
+    info = local(root, name)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > LIMITE:
+        raise OSError("Fonte indisponível ou fora do limite.")
+    with (root / name).open("rb") as f:
+        if not os.path.samestat(info, os.fstat(f.fileno())):
+            raise OSError("A fonte mudou.")
+        data = f.read(info.st_size + 1)
+    if len(data) != info.st_size:
+        raise OSError("A fonte mudou de tamanho.")
+    return info, data
 
 
 def chave(path):
@@ -56,23 +140,35 @@ class Projeto:
     def snapshot(self):
         h = hashlib.sha256()
         h.update(self.repo.encode() + self.scope.encode() + self.head.encode())
+        # O índice pode divergir do que será testado no disco. Uma alteração
+        # nele também invalida os pareceres, sem ler o conteúdo de arquivos privados.
+        h.update(hashlib.sha256(git(self.root, "ls-files", "--stage", "-z")).digest())
         count = 0
         for name in self.paths():
             if not fonte(name):
+                # Arquivos protegidos e formatos especiais nunca são abertos.
+                # Somente os metadados dos que exigem revisão entram na foto.
+                if protegido(name) or any(temas(name)):
+                    try:
+                        info = local(self.root, name)
+                    except FileNotFoundError:
+                        continue
+                    except (OSError, RuntimeError):
+                        raise ValueError("Caminho sensível indisponível ou vinculado.") from None
+                    h.update(
+                        os.fsencode(name)
+                        + b"\0"
+                        + str((info.st_mode, info.st_size, info.st_mtime_ns)).encode()
+                    )
                 continue
-            p = self.root / name
-            if not p.exists():
+            try:
+                meta, data = ler_fonte(self.root, name)
+            except FileNotFoundError:
                 continue
-            if not p.resolve().is_relative_to(self.root) or p.resolve() != p.absolute():
-                raise ValueError("Fonte ligada a outro caminho. Confira o escopo manualmente.")
-            meta = p.lstat()
-            if not stat.S_ISREG(meta.st_mode):
-                continue
-            if meta.st_size > 32 * 1024 * 1024:
-                raise ValueError("Fonte maior que 32 MiB. Revise o escopo antes de usar a prova.")
-            with p.open("rb") as f:
-                h.update(os.fsencode(name) + b"\0" + str(meta.st_mode).encode() + b"\0")
-                h.update(hashlib.sha256(f.read()).digest())
+            except (OSError, RuntimeError):
+                raise ValueError("Fonte indisponível, vinculada ou fora do limite de 32 MiB.") from None
+            h.update(os.fsencode(name) + b"\0" + str(meta.st_mode).encode() + b"\0")
+            h.update(hashlib.sha256(data).digest())
             count += 1
         if not count:
             raise ValueError("Nenhum arquivo de código ou documentação elegível no Git.")
@@ -92,22 +188,36 @@ MANIFEST = set(
 
 def fonte(name):
     parts = Path(name.lower()).parts
-    if not parts or any(
-        x in SKIP
-        or x.startswith(".env")
-        or re.search(r"credential|password|secret|senha|token[_-]?priv|private[_-]?key", x)
-        for x in parts
+    if (
+        not parts
+        or protegido(name)
+        or any(
+            x in SKIP
+            or x.startswith(".env")
+            or re.search(r"credential|password|secret|senha|token[_-]?priv|private[_-]?key", x)
+            for x in parts
+        )
     ):
         return False
-    return parts[-1] in MANIFEST or Path(parts[-1]).suffix[1:] in EXT
+    return (
+        parts[-1] in MANIFEST
+        or Path(parts[-1]).suffix[1:] in EXT
+        or ("dependências" in temas(name) and parts[-1] != "bun.lockb")
+        or parts[-1] in {".gitmodules", "jenkinsfile"}
+        or parts[-1].startswith("dockerfile.")
+    )
 
 
 def resumo(s):
     s = s.strip()
-    if not 3 <= len(s) <= 400 or re.search(
-        r"[\x00-\x1f\x7f]|https?://\S+@\S+|[\w.+-]+@[\w.-]+\.\w+|(?:\d[ .:/-]?){11}|-----BEGIN|<\?xml|(?:senha|secret|bearer|api[_-]?key|password|token)\s*[:= ]\s*\S+|(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}",
-        s,
-        re.I,
+    if (
+        not 3 <= len(s) <= 400
+        or credencial(s)
+        or re.search(
+            r"[\x00-\x1f\x7f]|https?://\S+@\S+|[\w.+-]+@[\w.-]+\.\w+|(?:\d[ .:/-]?){11}|-----BEGIN|<\?xml|(?:senha|secret|bearer|api[_-]?key|password|token)\s*[:= ]\s*\S+|(?:gh[pousr]_|github_pat_|sk-)[\w-]{12,}",
+            s,
+            re.I,
+        )
     ):
         raise ValueError(
             "Use resumo técnico de 3 a 400 caracteres em uma linha, sem dados pessoais, XML ou credenciais."
@@ -166,12 +276,8 @@ def referencias(proj, refs, commit):
         if end < start:
             erros.append(f"referência {i} com intervalo invertido")
             continue
-        p = proj.root / name
         try:
-            if p.resolve() != p.absolute() or not p.is_file() or p.stat().st_size > 32 * 1024 * 1024:
-                erros.append(f"referência {i} sem arquivo disponível")
-                continue
-            total = len(p.read_bytes().splitlines())
+            total = len(ler_fonte(proj.root, name)[1].splitlines())
         except (OSError, RuntimeError):
             erros.append(f"referência {i} indisponível")
             continue
