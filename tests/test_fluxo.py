@@ -452,10 +452,11 @@ class ProjetoTeste(unittest.TestCase):
         f = self.repo / "requirements-dev.txt"
         f.write_text("ficticio==1.0\n")
         r = self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
-        state = self.cmd("conferir", "ex", code=2)
+        state = self.cmd("conferir", "ex", "--offline", code=2)
         self.assertEqual(state["risco"], "critica")
         self.assertIn("dependências", state["seguranca"]["revisar"])
-        self.assertEqual(state["pendencias"], ["revisao pendente"])
+        self.assertIn("revisao pendente", state["pendencias"])
+        self.assertEqual(state["vulnerabilidades"]["estado"], "inconclusiva")
         self.cmd(
             "revisao",
             "ex",
@@ -467,10 +468,40 @@ class ProjetoTeste(unittest.TestCase):
             "--resumo",
             "Parecer fictício",
         )
-        self.cmd("conferir", "ex")
+        pendente = self.cmd("conferir", "ex", "--offline", code=2)
+        self.assertEqual(pendente["etapas"]["revisao"], "aprovada")
+        self.assertEqual(pendente["etapas"]["osv"], "inconclusiva")
         f.write_text("ficticio==2.0\n")
         self.assertEqual(self.cmd("status", "ex")["etapas"]["revisao"], "desatualizada")
-        self.cmd("conferir", "ex", code=2)
+        self.cmd("conferir", "ex", "--offline", code=2)
+
+    def test_sem_versao_nao_dispara_rede(self):
+        (self.repo / "requirements.txt").write_text("ficticio>=3.0\n")
+        resultado = self.cmd("vulnerabilidades", code=2)
+        self.assertEqual(resultado["estado"], "inconclusiva")
+        self.assertEqual(resultado["pacotes"], 0)
+        self.assertFalse(self.data.exists())
+        self.assertFalse((self.home / ".cache/osv-publico").exists())
+
+    def test_consulta_sem_alteracao_e_sem_diario(self):
+        self.assertEqual(self.cmd("vulnerabilidades", "--offline")["estado"], "sem_arquivos")
+        self.assertFalse(self.data.exists())
+        self.cmd("vulnerabilidades", "--offline", "--atualizar", code=2)
+        self.nova()
+        self.cmd("provar", "ex", "--", sys.executable, "-m", "unittest")
+        self.assertNotIn("vulnerabilidades", self.cmd("conferir", "ex"))
+
+    def test_excluir_exposicao_do_historico(self):
+        self.nova()
+        (self.repo / "requirements.txt").write_text("minha-biblioteca-privada==1.2.3\n")
+        self.assertEqual(self.cmd("status", "ex")["etapas"]["osv"], "pendente")
+        self.assertEqual(self.cmd("listar")[0]["etapas"]["osv"], "pendente")
+        self.assertFalse((self.home / ".cache/osv-publico").exists())
+        self.cmd("vulnerabilidades", "ex", "--locais", "--offline", code=2)
+        self.assertNotIn("minha-biblioteca-privada", str(self.cmd("historico", "ex")))
+        self.assertNotIn(b"minha-biblioteca-privada", next(self.data.rglob("*.sqlite3")).read_bytes())
+        (self.repo / "regra.py").write_text("pass")
+        self.assertEqual(self.cmd("status", "ex")["etapas"]["osv"], "desatualizada")
 
     def test_base_e_alteracoes_commitadas(self):
         def commit():

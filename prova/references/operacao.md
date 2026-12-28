@@ -16,6 +16,10 @@ Opções globais antes do comando. Use `--projeto PASTA` para outra raiz, `--jso
 
 Consulte [segurança](seguranca.md) para ver as formas aceitas pelo executor, os limites da triagem e a configuração opcional de comandos diretos no Codex. Rode `seguranca` para alterações locais ou `seguranca ID` para a base da tarefa. Veja os nomes das fontes elegíveis só em terminal privado com `--locais`. Resolva bloqueios antes de rodar as provas.
 
+## Alertas de dependências
+
+`conferir ID` consulta automaticamente o OSV quando uma dependência muda. Use `vulnerabilidades` para o repositório inteiro ou `vulnerabilidades ID --tudo` para registrar a consulta completa na tarefa. Sem `--tudo`, a consulta com ID considera o escopo da mudança. Ambos os comandos aceitam `--offline` ou `--atualizar`. Veja [formatos, acesso à rede e tratamento de alertas](vulnerabilidades.md) antes de usar `vulnerabilidades --locais` em terminal privado.
+
 ## Exemplo fictício de regra de limite
 
 ```powershell

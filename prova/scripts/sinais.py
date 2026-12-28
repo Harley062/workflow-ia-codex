@@ -76,7 +76,8 @@ PACOTES = set(
     "pyproject.toml poetry.lock uv.lock pipfile pipfile.lock setup.py setup.cfg pdm.lock "
     "cargo.toml cargo.lock go.mod go.sum composer.json composer.lock gemfile gemfile.lock "
     "pom.xml build.gradle build.gradle.kts packages.lock.json directory.packages.props "
-    "pubspec.yaml pubspec.lock mix.lock deno.json deno.lock package.swift package.resolved".split()
+    "pubspec.yaml pubspec.lock mix.lock deno.json deno.lock package.swift package.resolved "
+    "gradle.lockfile buildscript-gradle.lockfile pylock.toml gems.locked".split()
 )
 ACESSO = re.compile(
     r"(?:^|[/_.-])(?:auth(?:entication|orization|z|n)?|login|roles?|oauth\d*|jwt|rbac|acl|"

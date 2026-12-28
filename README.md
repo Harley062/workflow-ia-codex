@@ -59,6 +59,20 @@ O comando `conferir` retorna 2 se houver pendências. Saída zero em uma suíte 
 
 A ferramenta funciona também [direto no terminal](prova/references/operacao.md). Não há pacotes Python obrigatórios. A mutação aceita testes diretos em Python e Node.js com fontes explícitas em cópias temporárias.
 
+## Vulnerabilidades de dependências · 1.3.0
+
+`conferir ID` consulta os alertas do OSV automaticamente quando a tarefa altera dependências. A comparação acontece no computador com bases públicas de nove ecossistemas. Na primeira consulta, o workflow baixa e verifica o OSV-Scanner e as bases necessárias. Uma base válida pode ser reutilizada por até 24 horas.
+
+Para verificar o projeto inteiro sem abrir uma tarefa, execute o comando na raiz Git usando o caminho da skill instalada.
+
+```powershell
+$baseCodex = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$fluxo = Join-Path $baseCodex 'skills/prova/scripts/fluxo.py'
+python -I -B $fluxo vulnerabilidades
+```
+
+Use `--offline` para proibir downloads ou `--atualizar` para revalidar as bases. Alertas e verificações inconclusivas deixam a tarefa pendente. O [guia de vulnerabilidades](prova/references/vulnerabilidades.md) detalha formatos, privacidade e como localizar pacotes afetados.
+
 ## Segurança · 1.2.0
 
 Os comandos `provar` e `mutar` agora recusam programas e argumentos fora das formas previstas para testes. A triagem local examina alterações do disco, do índice e do commit atual em relação à base da tarefa. Indícios de credenciais impedem a execução e a conclusão. Mudanças sensíveis, como acesso, dependências e publicação, exigem teste e revisão independente da versão atual. Acrescentar arquivos ao índice pode vencer provas anteriores.
@@ -68,7 +82,7 @@ python -I -B prova/scripts/fluxo.py seguranca
 python -I -B prova/scripts/fluxo.py seguranca --tudo
 ```
 
-Use o primeiro comando para alterações locais e o segundo para a árvore elegível inteira. Dentro de uma tarefa use `seguranca ID` e depois `conferir ID`. A ferramenta não consulta bases de vulnerabilidades nem garante isolamento. Consulte [segurança](prova/references/seguranca.md) para interpretar os alertas, conferir casos negados e identificar o que exige revisão manual.
+Use o primeiro comando para alterações locais e o segundo para a árvore elegível inteira. Dentro de uma tarefa use `seguranca ID` e depois `conferir ID`. A triagem de código é local. A etapa de dependências compara versões com avisos públicos. Mantenha o ambiente de testes isolado. Consulte [segurança](prova/references/seguranca.md) para interpretar os alertas, conferir casos negados e identificar o que exige revisão manual.
 
 Para proteger também comandos diretos do Codex, configure o hook opcional no perfil. Troque a pasta do exemplo pela raiz de um projeto Git. Repita `--projeto` para incluir outros remotos.
 

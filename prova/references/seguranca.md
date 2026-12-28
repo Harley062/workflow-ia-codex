@@ -39,7 +39,7 @@ A presença de um sinal eleva a tarefa à trilha crítica. Ela exige teste aprov
 | Permissões, sessões e isolamento | Uma requisição autorizada funciona. Outra sem o perfil necessário ou de outra organização é recusada no servidor, sem vazar dados. |
 | Entrada e saída de dados | Validação de formatos e limites, consultas parametrizadas, tratamento de HTML, caminhos e URLs. Cubra a recusa de entradas inválidas. |
 | Execução de código e transporte | Confira argumentos, origem de dados, desserialização, certificados e verificação de identidade. Evite código dinâmico e desativação de validações. |
-| Dependências | Revise origem, necessidade, versão, alterações indiretas no arquivo de trava e scripts de instalação. Verifique avisos conhecidos com a ferramenta aprovada pelo projeto e registre a cobertura ou a falta dela. A triagem local não consulta bases de vulnerabilidades. |
+| Dependências | Revise origem, necessidade, versão, alterações indiretas no arquivo de trava e scripts de instalação. Use a [consulta de dependências](vulnerabilidades.md) integrada a `conferir` e as ferramentas exigidas pelo projeto. Registre a cobertura e as lacunas. |
 | Publicação, instruções da IA e migrações | Confira privilégios, destino, isolamento, repetição segura, recuperação e autorização. Não exponha segredos a conteúdo recebido de terceiros. |
 | Dados e logs | Teste se recusas, erros e rastros preservam privacidade. Confirme retenção e acesso adequados para o projeto. |
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import vulnerabilidades as osv  # noqa: E402
 from comandos import conferir_comando  # noqa: E402
 from contexto import Projeto, diario, fonte, ler, registrar, resumo  # noqa: E402
 from documentos import conferir_docs  # noqa: E402
@@ -19,7 +20,15 @@ from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
+
+
+def opcoes_osv(cmd):
+    modo = cmd.add_mutually_exclusive_group()
+    modo.add_argument("--offline", action="store_true", help="usar exclusivamente bases locais válidas")
+    modo.add_argument(
+        "--atualizar", action="store_true", help="revalidar as bases públicas antes da consulta"
+    )
 
 
 def texto(value):
@@ -37,6 +46,15 @@ def parser():
     p.add_argument("--json", action="store_true")
     choices = p.add_subparsers(dest="acao", required=True)
     choices.add_parser("diagnostico", help="consultar cobertura e instruções sem escrever")
+    vulns = choices.add_parser(
+        "vulnerabilidades", help="confrontar versões com os alertas públicos do OSV"
+    )
+    vulns.add_argument("id", type=identificador, nargs="?")
+    vulns.add_argument("--tudo", action="store_true", help="incluir todo o inventário na tarefa")
+    vulns.add_argument(
+        "--locais", action="store_true", help="mostrar nomes e versões afetados no terminal privado"
+    )
+    opcoes_osv(vulns)
     sec = choices.add_parser("seguranca", help="conferir indícios de credenciais e pontos de revisão")
     sec.add_argument("id", type=identificador, nargs="?")
     sec.add_argument(
@@ -67,6 +85,7 @@ def parser():
         cmd = choices.add_parser(name, help=label)
         cmd.add_argument("id", type=identificador)
         if name == "conferir":
+            opcoes_osv(cmd)
             cmd.add_argument("--referencia", action="append", default=[], metavar="CAMINHO:INICIO[-FIM]")
             cmd.add_argument("--documento", action="append", default=[], metavar="ARQUIVO")
             cmd.add_argument("--commit", metavar="HASH")
@@ -144,6 +163,10 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "motor" in obj:
+        osv.exibir(obj)
+        for aviso in obj["pendencias"]:
+            print("Pendência ·", aviso)
     elif "verificados" in obj:
         print(
             f"Segurança · {obj['caminhos']} caminho(s), {obj['verificados']} arquivo(s) verificado(s), {obj['fora_da_cobertura']} fora da cobertura"
@@ -165,7 +188,7 @@ def apresentar(obj, formato):
             suits = obj["cobertura"].get(str(i), [])
             print(f"  {i}. {c} · {', '.join(suits) or 'sem prova vinculada'}")
         for k, v in obj["etapas"].items():
-            if k != "aceite":
+            if k not in {"aceite", "osv"}:
                 print(f"{k} · {v}")
         if "documentos" in obj:
             print(f"Documentação · {obj['documentos']} página(s), {obj['links']} link(s) local(is)")
@@ -175,6 +198,8 @@ def apresentar(obj, formato):
         )
         if report["revisar"]:
             print("Revisão independente ·", ", ".join(report["revisar"]))
+        if "vulnerabilidades" in obj:
+            osv.exibir(obj["vulnerabilidades"])
         print("Aceite humano ·", obj["aceite"])
         if obj["nota"]:
             print("Última nota ·", obj["nota"])
@@ -202,6 +227,10 @@ def main():
     def show(obj):
         apresentar(obj, a.json)
 
+    if op == "vulnerabilidades" and not a.id:
+        report = osv.consultar(p, offline=a.offline, atualizar=a.atualizar, locais=a.locais)
+        show(report)
+        return 2 if report["pendencias"] else 0
     if op == "seguranca":
         if a.id and (a.base is not None or a.tudo):
             raise ValueError(
@@ -267,6 +296,7 @@ def main():
         result = avaliar(events, snap, exige_revisao=bool(sec["revisar"]))
         result["seguranca"] = sec
         result["pendencias"][:0] = sec["pendencias"]
+        osv.integrar(result, osv.estado_osv(events, snap, "dependências" in sec["revisar"]))
         base = events[0].get("commit", "inicial")
         key = (base, tuple(paginas))
         if key not in reports:
@@ -338,6 +368,34 @@ def main():
             show(dict(nota=a.resumo))
             return 0
         snap = p.snapshot()
+        ultima_consulta = None
+        if op in ("vulnerabilidades", "conferir"):
+            sec = verificar_seguranca(events)
+            previa = osv.estado_osv(events, snap, "dependências" in sec["revisar"])
+            explicito = op == "vulnerabilidades"
+            if explicito and sec["pendencias"]:
+                show(sec)
+                return 2
+            precisa = previa and (
+                a.atualizar
+                or a.offline
+                or previa["estado"] not in {"sem_alertas", "alertas", "sem_arquivos"}
+            )
+            if not sec["pendencias"] and (explicito or precisa):
+                tudo = bool(getattr(a, "tudo", False) or (previa and previa["tudo"]))
+                ultima_consulta = osv.realizar(
+                    p,
+                    events,
+                    snap,
+                    add,
+                    tudo=tudo,
+                    offline=a.offline,
+                    atualizar=a.atualizar,
+                    locais=getattr(a, "locais", False),
+                )
+                if explicito:
+                    show(ultima_consulta)
+                    return 2 if ultima_consulta["pendencias"] else 0
         state = avaliar(events, snap)
         if op == "elevar":
             if RISCO.index(a.risco) <= RISCO.index(state["risco"]):
@@ -381,6 +439,12 @@ def main():
             add(op, foto=snap, status=a.status, fonte=a.fonte, resumo=a.resumo)
         current = verificar(ler(db, scope, a.id), snap, getattr(a, "documento", ()))
         if op == "conferir":
+            if (
+                ultima_consulta
+                and current.get("vulnerabilidades", {}).get("consultado_em")
+                == ultima_consulta["consultado_em"]
+            ):
+                current["vulnerabilidades"]["avisos"] = ultima_consulta["avisos"]
             from contexto import referencias
 
             current["pendencias"].extend(referencias(p, a.referencia, a.commit))
