@@ -45,6 +45,25 @@ python -I -B $fluxo pratica resposta-recente
 3. Consulte `praticas` ou `praticas --tema busca`. `nova` e `retomar` sugerem até cinco práticas aprovadas cujo tema aparece por palavras inteiras no texto do trabalho. Use um tema curto, sem acentos, com hífen entre palavras. As sugestões não alteram critérios nem executam ações.
 4. Para desativar uma prática aprovada, registre a decisão com `pratica ID --retirar --versao N --fonte TEXTO`. Para substituí-la, faça outra proposta com o mesmo ID após a retirada. `pratica ID --historico` mantém o histórico. A decisão é declaratória e local. Não há autenticação de revisor, treinamento do modelo ou sincronização entre computadores.
 
+## Antecipar impacto
+
+Use o mapa antes de mexer em código compartilhado. O modo padrão mostra totais e limites. No terminal privado, use `--locais` para ver nomes de arquivos, com até 100 em cada lista e dez na lista dos mais utilizados.
+
+```powershell
+python -I -B $fluxo impacto --mapa --locais
+python -I -B $fluxo impacto --arquivo src/regra.py --locais
+python -I -B $fluxo impacto --entrega exportar --locais
+python -I -B $fluxo impacto --tarefa dados --locais
+```
+
+Sem seletor, os alvos vêm das mudanças locais. `--tarefa` inclui mudanças desde a base da tarefa nesta pasta. `--entrega` usa os arquivos de edição declarados no plano. Repita `--arquivo` para escolher vários arquivos. O grafo é sempre calculado sobre as fontes disponíveis na pasta Git atual. Consulte cada outra frente em sua própria pasta quando necessário.
+
+O mapa procura importações Python com análise sintática, referências relativas usuais em JavaScript e TypeScript, além de formas simples em Dart, PHP com `__DIR__` e Ruby com `require_relative`. Ele percorre consumidores diretos e indiretos e sugere arquivos de teste pelo nome. Não executa o código, instala dependências ou considera um teste aprovado. Revise as sugestões antes de selecionar a suíte.
+
+A análise é parcial. O leitor aceita fontes elegíveis em UTF-8, até 1 MiB por arquivo, 32 MiB e 2.500 arquivos por consulta. Prioriza alvos e testes pelo nome. Pode perder dependências dinâmicas, aliases, importações externas, rotas, injeção de dependências e arquivos ignorados pelo Git. As heurísticas podem incluir falsos positivos, inclusive texto em comentários. Um resultado vazio não garante ausência de impacto. Verifique manualmente contratos, dados persistidos, limites de acesso e integrações.
+
+Quando não resolve uma importação simples de Python pelos caminhos conhecidos e há um único módulo com aquele nome, o mapa inclui a ligação como estimativa. O campo `por_nome` informa quantas ligações do mapa inteiro foram inferidas dessa forma. Módulos ambíguos ficam de fora.
+
 ## Continuar entre sessões
 
 A entrega reúne tarefas que pertencem ao mesmo pedido no repositório local. Para um ajuste isolado, os comandos de tarefa continuam suficientes. Para trabalho em várias conversas, crie a entrega uma vez e vincule cada tarefa na própria pasta Git.

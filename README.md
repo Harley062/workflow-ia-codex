@@ -18,6 +18,12 @@ O plano sugere perguntas, identifica edições concorrentes e mostra quem depend
 
 Uma falha seguida do teste aprovado pode embasar uma prática local. Você escolhe a versão que quer reaproveitar. Pedidos relacionados passam a receber a sugestão no mesmo repositório.
 
+## Mapa de impacto · 1.7.0
+
+> $prova Se eu mudar essa regra, quais partes do projeto podem ser afetadas e quais testes devo conferir?
+
+O comando `impacto` procura consumidores diretos e indiretos nas fontes locais e sugere testes. A análise tem limites por linguagem, tamanho e forma de importação.
+
 ## Continuidade entre sessões · 1.4.0
 
 Você pode reunir as tarefas da API e da tela de um pedido mesmo quando elas estão em branches diferentes.

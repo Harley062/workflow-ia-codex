@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aprendizado  # noqa: E402
 import entregas  # noqa: E402
+import impacto  # noqa: E402
 import vulnerabilidades as osv  # noqa: E402
 from comandos import conferir_comando  # noqa: E402
 from conferencia import Conferencia  # noqa: E402
@@ -23,7 +24,7 @@ from provas import RISCO, avaliar, risco, rodar  # noqa: E402
 from seguranca import analisar  # noqa: E402
 from sinais import credencial  # noqa: E402
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 
 
 def opcoes_osv(cmd):
@@ -70,6 +71,7 @@ def parser():
     docs.add_argument("paginas", nargs="*", metavar="ARQUIVO")
     entregas.comandos(choices, identificador, texto)
     aprendizado.comandos(choices, identificador, texto)
+    impacto.comandos(choices, identificador)
     choices.add_parser("listar", help="ver tarefas da branch atual")
     choices.add_parser("metricas", help="ver execuções e falhas desta branch")
     m = choices.add_parser("decisoes", help="consultar decisões técnicas deste repositório")
@@ -172,6 +174,8 @@ def apresentar(obj, formato):
                     ),
                     f"· {event['aprovados']} aprovado(s)" if "aprovados" in event else "",
                 )
+    elif "mapa" in obj:
+        impacto.exibir(obj)
     elif "praticas" in obj or "aprendizado" in obj:
         aprendizado.exibir(obj)
     elif "frentes" in obj or "entregas" in obj:
@@ -255,6 +259,9 @@ def main():
             report = analisar(p, "inicial" if a.tudo else (a.base or p.head), a.locais)
             show(report)
             return 2 if report["pendencias"] else 0
+    if op == "impacto" and not a.entrega and not a.tarefa:
+        show(impacto.mapear(p, impacto.alvos(p, None, a), a.locais, a.mapa))
+        return 0
     if op == "docs":
         report = conferir_docs(p, a.paginas)
         show(report)
@@ -300,6 +307,9 @@ def main():
     verificar_seguranca = conferencia.seguranca
 
     with closing(diario(p, a.estado.expanduser())) as db:
+        if op == "impacto":
+            show(impacto.mapear(p, impacto.alvos(p, db, a), a.locais, a.mapa))
+            return 0
         if op == "praticas":
             show(dict(praticas=aprendizado.catalogo(db, a.tema, a.pendentes)))
             return 0
