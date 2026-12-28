@@ -67,7 +67,7 @@ def sugerir(db, texto):
     ][-5:]
 
 
-def par(events, suite, inicio):
+def par(events, suite, inicio, desde=0):
     """Só compara tentativas encerradas da mesma suíte com critério em comum."""
     testes = [e for e in events if e["tipo"] == "teste" and e["suite"] == suite]
     sucesso = next(
@@ -76,17 +76,21 @@ def par(events, suite, inicio):
     if sucesso:
         for falha in reversed(testes):
             if (
-                falha["seq"] < inicio
+                desde < falha.get("inicio", 0) < falha["seq"] < inicio
                 and falha["status"] == "falhou"
+                and sucesso.get("comando_sha256")
+                and falha.get("comando_sha256") == sucesso["comando_sha256"]
                 and set(falha.get("cobre", [])) & set(sucesso.get("cobre", []))
             ):
                 return falha, sucesso
-    raise ValueError("Demonstre uma falha e depois um teste aprovado na mesma suíte e critério.")
+    raise ValueError(
+        "Com o plano vigente, demonstre falha e sucesso na mesma suíte, comando e critério."
+    )
 
 
 def evidenciar(db, p, entrega, frente, suite):
     from entregas import GRUPO as ENTREGAS
-    from entregas import estado, retomar
+    from entregas import estado, inicio_vigencia, retomar
 
     e = estado(ler(db, ENTREGAS, entrega))
     if e["arquivada"] or e["pergunta"] or frente not in e["vinculos"]:
@@ -101,7 +105,7 @@ def evidenciar(db, p, entrega, frente, suite):
     if f["pendencias"] or f["etapas"].get(key) != "passou":
         raise ValueError("A frente precisa de evidências vigentes e de um teste aprovado nesta suíte.")
     events = ler(db, v["escopo"], v["tarefa"])
-    falha, sucesso = par(events, suite, f["provas"][key]["inicio"])
+    falha, sucesso = par(events, suite, f["provas"][key]["inicio"], inicio_vigencia(e, frente))
     return dict(
         vinculo=v["seq"],
         falha=falha["seq"],

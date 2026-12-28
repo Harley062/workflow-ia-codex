@@ -40,7 +40,7 @@ python -I -B $fluxo praticas --pendentes
 python -I -B $fluxo pratica resposta-recente
 ```
 
-1. A proposta exige uma frente verificável, teste aprovado e uma execução anterior com falha na mesma suíte e ao menos um critério comum. Interrupção, bloqueio e checagem simples não servem. Confira a causa da falha e as asserções. O vínculo técnico sozinho não prova a interpretação do comentário.
+1. A proposta exige uma frente verificável, teste aprovado e uma execução anterior com falha na mesma suíte, com o mesmo comando e ao menos um critério comum. Ambas as execuções devem começar após a decisão e a atribuição vigentes. Interrupção, bloqueio e checagem simples não servem. Confira a causa da falha e as asserções. O vínculo técnico sozinho não prova a interpretação do comentário.
 2. Leia o caso, a sugestão e a origem. A versão é o número da proposta. Somente após uma decisão real, use `pratica ID --aprovar --versao N --fonte TEXTO` ou `--recusar` com a versão e a referência sanitizada. Antes da aprovação, o workflow confere novamente a prova. Se ela mudou, prepare outra proposta e obtenha uma nova decisão.
 3. Consulte `praticas` ou `praticas --tema busca`. `nova` e `retomar` sugerem até cinco práticas aprovadas cujo tema aparece por palavras inteiras no texto do trabalho. Use um tema curto, sem acentos, com hífen entre palavras. As sugestões não alteram critérios nem executam ações.
 4. Para desativar uma prática aprovada, registre a decisão com `pratica ID --retirar --versao N --fonte TEXTO`. Para substituí-la, faça outra proposta com o mesmo ID após a retirada. `pratica ID --historico` mantém o histórico. A decisão é declaratória e local. Não há autenticação de revisor, treinamento do modelo ou sincronização entre computadores.

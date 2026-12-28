@@ -251,11 +251,16 @@ def verificar_tarefa(conferencia, events, foto):
     return conferencia.verificar(events, foto)
 
 
+def inicio_vigencia(entrega, nome):
+    if nome == INTEGRACAO:
+        return entrega["versao"]
+    return max(entrega["desde"], entrega["plano"].get(nome, {}).get("seq", 0))
+
+
 def vigencia(f, entrega, events):
     """Uma prova anterior à decisão continua no histórico da tarefa, sem valer para o pedido novo."""
     conjunta = f["nome"] == INTEGRACAO
-    alteracao = entrega["plano"].get(f["nome"], {}).get("seq", 0)
-    limite = entrega["versao"] if conjunta else max(entrega["desde"], alteracao)
+    limite = inicio_vigencia(entrega, f["nome"])
     ultimas = {nome: prova["inicio"] for nome, prova in f["provas"].items()}
     for event in events:
         if event["tipo"] in ("revisao", "uso", "aceite"):

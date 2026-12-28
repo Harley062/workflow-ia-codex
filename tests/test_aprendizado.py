@@ -14,17 +14,26 @@ from contexto import registrar  # noqa: E402
 
 class Praticas(unittest.TestCase):
     def test_criterio_compartilhado(self):
-        a = dict(tipo="teste", status="falhou", suite="api", cobre=[1], seq=2, inicio=1)
-        b = dict(tipo="teste", status="passou", suite="api", cobre=[2], seq=4, inicio=3)
+        a = dict(
+            tipo="teste", status="falhou", suite="api", cobre=[1], seq=2, inicio=1, comando_sha256="x"
+        )
+        b = dict(
+            tipo="teste", status="passou", suite="api", cobre=[2], seq=4, inicio=3, comando_sha256="x"
+        )
         for invalida in (
             a,
             dict(a, cobre=[2], suite="outra"),
             dict(a, cobre=[2], seq=5),
             dict(a, cobre=[2], status="inconclusiva"),
+            dict(a, cobre=[2], comando_sha256="y"),
         ):
             with self.assertRaises(ValueError):
                 par([invalida, b], "api", 3)
         self.assertEqual(par([dict(a, cobre=[1, 2]), b], "api", 3)[1], b)
+        with self.assertRaises(ValueError):
+            par([dict(a, cobre=[2]), b], "api", 3, desde=2)
+        with self.assertRaises(ValueError):
+            par([dict(a, cobre=[2], inicio=1, seq=3), dict(b, inicio=4, seq=5)], "api", 4, desde=2)
 
     def test_sugestao_e_retirada(self):
         db = sqlite3.connect(":memory:")
